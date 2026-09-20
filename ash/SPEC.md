@@ -99,9 +99,16 @@ the reason there is no relayer.
 | `0x03` | `CHECKPOINT` | `height[4] ‖ count[4] ‖ root[32]` | **46 B** |
 | `0x04` | `PASS` | `plan_hash[32]` | **38 B** |
 
-All four fit Zebra's data-carrier policy: a script of at most 83 bytes (80 bytes
-of data), at most one `OP_RETURN` output per transaction. **[verify]** against
-the deployed node's policy before mainnet.
+All four are under 80 bytes, the conventional data-carrier limit.
+
+Precisely: consensus places no limit on `OP_RETURN` — this is *relay* policy, and
+in Zebra it is **configurable**, via `max_datacarrier_bytes` under `[mempool]`
+([Zebra CHANGELOG](https://github.com/ZcashFoundation/zebra/blob/main/CHANGELOG.md),
+"standardness checks and configurable OP_RETURN policy"). So 80 bytes is a
+design budget chosen to clear the default on any node, not a hard ceiling.
+ASH also never needs two data outputs in one transaction: a transaction carries
+a `CLAIM` **or** a `PASS`, never both, so a one-per-transaction policy does not
+bind it either. **[verify]** the deployed default before mainnet.
 
 `asset_id = H(ASH1/asset, genesis_txid)[0..8]`.
 
@@ -267,8 +274,9 @@ cost RGB pays. It is worth saying out loud rather than discovering later.
 
 **[verify] before mainnet:**
 
-* Zebra/zcashd relay policy for a valued `OP_RETURN` output, the exact data
-  limit, and the one-per-transaction rule, as deployed.
+* The deployed default for `max_datacarrier_bytes`. Note ASH's data output is
+  always **zero-valued** — the carrier note holds the value, not the marker — so
+  the question of whether a *valued* `OP_RETURN` relays never arises.
 * ~~**Action pairing control.**~~ **RESOLVED — see §11.1.**
 * Ironwood note-plaintext lead byte and `rcm` derivation (ZIP 2005) when binding
   the real crypto.
