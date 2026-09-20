@@ -107,7 +107,7 @@ test('a real Ironwood lineage verifies end to end', opts, async (t) => {
   // ── genesis ──────────────────────────────────────────────────────
   const mint = rand(32);
   const genesis = await chain.tx({
-    opReturn: encode({ op: OP.GENESIS, mint, decimals: 6, rateNum: 1, rateDen: 1, flags: 0 }),
+    opReturn: encode({ op: OP.GENESIS, mint, decimals: 6, rateNum: 1, rateDen: 1, flags: 0, symbol: 'TEST' }),
   });
   const assetId = (await H(TAG.ASSET, unhex(genesis.txid))).slice(0, 8);
 
@@ -184,7 +184,7 @@ test('a forged predecessor is refused over real crypto too', opts, async (t) => 
 
   const mint = rand(32);
   const genesis = await chain.tx({
-    opReturn: encode({ op: OP.GENESIS, mint, decimals: 6, rateNum: 1, rateDen: 1, flags: 0 }),
+    opReturn: encode({ op: OP.GENESIS, mint, decimals: 6, rateNum: 1, rateDen: 1, flags: 0, symbol: 'TEST' }),
   });
   const assetId = (await H(TAG.ASSET, unhex(genesis.txid))).slice(0, 8);
 

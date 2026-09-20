@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // ASH — reference tool.
 //
+//   ash launch --mint <M> ...     build the GENESIS record that registers an asset
+//   ash assets                    every asset registered in the demo ledger
 //   ash demo                      run the protocol end to end and show it
 //   ash rules                     the rule table, with the reason for each
 //   ash bytes                     one of every record, as bytes
@@ -10,13 +12,13 @@
 // The demo uses a simulated Ironwood; `burn` and `scan` talk to Solana mainnet.
 
 import { SimChain, SimCrypto } from '../src/sim.js';
-import { rebuild, claimRoot, prove, verifyProof, supplyOf } from '../src/indexer.js';
+import { rebuild, claimRoot, prove, verifyProof, supplyOf, assetList, canonicalFor } from '../src/indexer.js';
 import { verifyLineage } from '../src/verify.js';
 import { encode, decode, OP, MAX_OP_RETURN_DATA } from '../src/envelope.js';
 import { encodeCarrier, padMemo, MEMO_BYTES, MAX_OUTPUTS } from '../src/memo.js';
 import { RULE_LIST, ruleOf } from '../src/rules.js';
 import { SolanaRpc, createBurnSource, getBurn, burnMemo, MAINNET } from '../src/solana.js';
-import { hex, unhex, units, short, le } from '../src/util.js';
+import { hex, unhex, unb58, b58, units, short, le } from '../src/util.js';
 import { H, TAG } from '../src/hash.js';
 
 const C = process.stdout.isTTY !== false;
@@ -48,7 +50,7 @@ if (cmd === 'rules') {
 
 if (cmd === 'bytes') {
   const samples = [
-    ['GENESIS', encode({ op: OP.GENESIS, mint: new Uint8Array(32).fill(0x5a), decimals: 6, rateNum: 1, rateDen: 1, flags: 0 })],
+    ['GENESIS', encode({ op: OP.GENESIS, mint: new Uint8Array(32).fill(0x5a), decimals: 6, rateNum: 1, rateDen: 1, flags: 0, symbol: 'ASH' })],
     ['CLAIM', encode({ op: OP.CLAIM, assetId: new Uint8Array(8).fill(0xa1), burnRef: new Uint8Array(16).fill(0xb2), cmx: new Uint8Array(32).fill(0xc3) })],
     ['PASS', encode({ op: OP.PASS, planHash: new Uint8Array(32).fill(0xd4) })],
     ['CHECKPOINT', encode({ op: OP.CHECKPOINT, height: 3512900, count: 12, root: new Uint8Array(32).fill(0xe5) })],
@@ -65,6 +67,93 @@ if (cmd === 'bytes') {
   console.log(gold('\n  private rail — inside a 512-byte encrypted memo\n'));
   console.log(`  ${gold('CARRIER'.padEnd(11))} ${String(24 + 40).padStart(3)} B   ${dim('freshly minted, one output')}`);
   console.log(`  ${gold(''.padEnd(11))} ${String(memo.length).padStart(3)} B   ${dim(`transferred, ${MAX_OUTPUTS} outputs (the maximum that fits ${MEMO_BYTES} bytes)`)}`);
+  console.log();
+  process.exit(0);
+}
+
+// ─────────────────────────────────────────────────────────── launch
+
+if (cmd === 'launch') {
+  const mintArg = flag('--mint');
+  if (!mintArg) {
+    console.error('usage: ash launch --mint <solana mint> [--symbol TICK] [--decimals 6] [--rate 1:1] [--sealed]');
+    process.exit(1);
+  }
+  let mint;
+  try {
+    mint = mintArg.length === 64 ? unhex(mintArg) : unb58(mintArg);
+  } catch {
+    console.error('--mint must be a base58 Solana address or 32 bytes of hex');
+    process.exit(1);
+  }
+  if (mint.length !== 32) { console.error(`--mint decoded to ${mint.length} bytes, expected 32`); process.exit(1); }
+
+  const symbol = flag('--symbol', 'ASH');
+  const decimals = Number(flag('--decimals', '6'));
+  const [num, den] = String(flag('--rate', '1:1')).split(':').map(Number);
+  if (!Number.isInteger(num) || !Number.isInteger(den) || den <= 0 || num <= 0) {
+    console.error('--rate must be positive integers, like 1:1 or 1000:1');
+    process.exit(1);
+  }
+  const sealed = args.includes('--sealed');
+  const flags = sealed ? 0x01 : 0x00;
+
+  const record = encode({ op: OP.GENESIS, mint, decimals, rateNum: num, rateDen: den, flags, symbol });
+
+  console.log(gold('\n  ASH//1 — asset registration\n'));
+  console.log(`  mint        ${b58(mint)}`);
+  console.log(`  symbol      ${symbol}  ${dim('(cosmetic; the mint is the identity)')}`);
+  console.log(`  decimals    ${decimals}`);
+  console.log(`  rate        ${num}:${den}  ${dim(`${num / den} asset units per burned base unit, fixed forever`)}`);
+  console.log(`  issuance    ${sealed ? red('SEALED at genesis — no claims will ever be accepted') : green('open')}`);
+  console.log(`
+  ${bold('GENESIS record')}  ${record.length} bytes, for one OP_RETURN output`);
+  console.log(`  ${gold(hex(record))}`);
+  console.log(dim(`
+  Publish this in a Zcash transaction. Your asset_id is H(ASH1/asset, txid)
+  truncated to 8 bytes, so you only learn it once the transaction is mined —
+  read it back with \`ash assets\` against your indexer, then publish it.
+
+  Registration is permissionless, which means somebody else can register this
+  same mint as a separate asset. The earliest registration is canonical by
+  convention, so register before you announce. The asset_id is the real
+  identity, the way a contract address is.`));
+  console.log();
+  process.exit(0);
+}
+
+if (cmd === 'assets') {
+  const c = new SimChain();
+  const w = c.wallet('holder');
+
+  const ours = await c.genesis({ symbol: 'ASH', rateNum: 1, rateDen: 1 });
+  const dog = await c.genesis({ symbol: 'DOG', rateNum: 1000, rateDen: 1 });
+  await c.genesis({ symbol: 'ASH', rateNum: 1000000, rateDen: 1, mint: ours.mint });
+
+  for (const [asset, amount] of [[ours, 4200000000000n], [ours, 1337000000000n], [dog, 9000000n]]) {
+    const burn = await c.burn(amount, { mint: asset.mint });
+    await c.claim(burn, w, { asset });
+  }
+
+  const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
+  console.log(gold(`
+  ASH//1 — registered assets
+`));
+  console.log(dim('  asset_id          symbol  rate          claims        total issued  mint'));
+  for (const a of assetList(ledger)) {
+    const mark = a.contested ? (a.canonical ? green('  canonical') : red('  contested')) : '';
+    console.log(
+      `  ${gold(a.assetId)}  ${String(a.symbol ?? '-').padEnd(6)}  ` +
+      `${(a.rateNum + ':' + a.rateDen).padEnd(12)} ${String(a.claims).padStart(6)}  ` +
+      `${units(a.issued, a.decimals).padStart(18)}  ${dim(short(a.mint, 8, 6))}${mark}`,
+    );
+  }
+  console.log(dim(`
+  Registration is permissionless — anyone may register any Solana mint, and two
+  people may register the same one. They are different assets with different
+  asset_ids and separate supplies; inflating one never touches the other. The
+  earliest registration holds the canonical slot by convention, not by rule.
+  Register before you announce, and publish your asset_id.`));
   console.log();
   process.exit(0);
 }

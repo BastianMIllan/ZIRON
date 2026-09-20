@@ -1,6 +1,10 @@
 # ASH
 
-**Burn it on Solana. Hold it on Zcash, where nobody can see it.**
+**A launchpad for private assets. Burn on Solana, hold on Zcash, where nobody can see it.**
+
+Anyone can launch. Point ASH at any Solana mint, fix an issuance rate, and that
+token gets a private form on Zcash that its holders can hold and send without
+being watched.
 
 Your token dies on Solana and comes back as a shielded note on Zcash. Sending it
 is spending it, which Zcash already lets you do exactly once. The fire is
@@ -90,6 +94,9 @@ is better said out loud than discovered later.
 ## run it
 
 ```bash
+node bin/ash.mjs launch --mint <your mint> --symbol TICK --rate 1:1
+node bin/ash.mjs assets                 # every registered asset and its issuance
+
 npm run demo     # the whole protocol end to end, including the attacks
 npm run rules    # fifteen rules, and the reason each one exists
 npm run bytes    # every record type, as bytes

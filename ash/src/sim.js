@@ -86,7 +86,8 @@ export class SimChain {
     this.txs = [];
     this.burns = new Map();                 // burn_ref hex -> burn
     this.wallets = [];
-    this.asset = null;
+    this.asset = null;          // the most recently registered asset
+    this.assets = [];           // every asset registered on this chain
     this.notes = new Map();                 // cmx hex -> { fvk, value, amount, txid }
   }
 
@@ -181,18 +182,22 @@ export class SimChain {
   // ---------------------------------------------------------------- flows
 
   /** register the asset: one GENESIS record on the public rail */
-  async genesis({ symbol = 'MEME', decimals = 6, rateNum = 1, rateDen = 1, flags = 0 } = {}) {
-    const mint = this.bytes(32);
+  async genesis({ symbol = 'MEME', decimals = 6, rateNum = 1, rateDen = 1, flags = 0, mint } = {}) {
+    // Anyone may register any mint. Passing an existing `mint` is how the tests
+    // model a squatter registering somebody else's token.
+    const mintBytes = mint ? unhex(mint) : this.bytes(32);
     const tx = await this.tx({
-      opReturn: encode({ op: OP.GENESIS, mint, decimals, rateNum, rateDen, flags }),
+      opReturn: encode({ op: OP.GENESIS, mint: mintBytes, decimals, rateNum, rateDen, flags, symbol }),
       label: 'genesis', gap: 0,
     });
-    this.asset = {
+    const asset = {
       assetId: hex((await computeAssetId(unhex(tx.txid)))),
-      mint: hex(mint), mintB58: b58(mint), symbol, decimals, rateNum, rateDen, flags,
+      mint: hex(mintBytes), mintB58: b58(mintBytes), symbol, decimals, rateNum, rateDen, flags,
       genesisTxid: tx.txid,
     };
-    return this.asset;
+    this.assets.push(asset);
+    this.asset = asset;
+    return asset;
   }
 
   /**
@@ -200,8 +205,9 @@ export class SimChain {
    * shielded carrier it names. The burner does this themselves — there is no
    * minter in the protocol and none in this function.
    */
-  async claim(burn, owner, { amountOverride = null, cmxOverride = null, label = 'claim', confirmations = 24 } = {}) {
-    const amount = amountOverride ?? (burn.amount * BigInt(this.asset.rateNum)) / BigInt(this.asset.rateDen);
+  async claim(burn, owner, { amountOverride = null, cmxOverride = null, label = 'claim', confirmations = 24, asset = null } = {}) {
+    const a = asset ?? this.asset;
+    const amount = amountOverride ?? (burn.amount * BigInt(a.rateNum)) / BigInt(a.rateDen);
 
     // The memo has to name the carrier's own commitment, but the commitment
     // depends on the memo only through the ciphertext, not the note — so build
@@ -212,14 +218,14 @@ export class SimChain {
     const cmx = probe.cmx;
 
     const memo = padMemo(encodeCarrier({
-      assetId: unhex(this.asset.assetId), amount, prev: null,
+      assetId: unhex(a.assetId), amount, prev: null,
       plan: [{ bene: await this.beneOf(owner), amount }],
     }));
     tx.actions[0].output.memo = memo;
 
     tx.opReturn = encode({
       op: OP.CLAIM,
-      assetId: unhex(this.asset.assetId),
+      assetId: unhex(a.assetId),
       burnRef: unhex(burn.burnRef),
       cmx: cmxOverride ?? cmx,
     });

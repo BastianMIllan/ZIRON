@@ -22,6 +22,7 @@ export const ZCASH_DEPTH = 10;      // confirmations before a record is applied
 export function createState() {
   return {
     assets: new Map(),     // asset_id hex -> { mint, decimals, rateNum, rateDen, flags, genesisTxid, height }
+    byMint: new Map(),     // mint hex -> [asset_id, ...] in registration order
     claims: new Map(),     // burn_ref hex -> accepted claim
     order: [],             // accepted claims in (height, index) order
     history: [],           // every record offered, accepted or not
@@ -57,13 +58,28 @@ export async function applyRecord(state, rec, ctx = {}) {
   }
 
   if (env.op === OP.GENESIS) {
+    // Registration is permissionless, and deliberately so — a launchpad that
+    // needs permission is not a launchpad. The consequence is that two people
+    // may register the same Solana mint. Both are valid: they are different
+    // assets, with different asset_ids, and a claim is judged against whichever
+    // asset it names. See canonicalFor() for how a reader picks between them.
     const id = hex((await H(TAG.ASSET, unhex(rec.txid))).slice(0, 8));
-    state.assets.set(id, {
-      assetId: id, mint: hex(env.mint), decimals: env.decimals,
+    const mint = hex(env.mint);
+    const asset = {
+      assetId: id, mint, decimals: env.decimals, symbol: env.symbol || null,
       rateNum: env.rateNum, rateDen: env.rateDen, flags: env.flags,
-      genesisTxid: rec.txid, height: rec.height,
+      genesisTxid: rec.txid, height: rec.height, index: rec.index ?? 0,
+      registrationOrder: state.assets.size,
+    };
+    state.assets.set(id, asset);
+    const siblings = state.byMint.get(mint) ?? [];
+    siblings.push(id);
+    state.byMint.set(mint, siblings);
+    return note({
+      ok: true, name: env.name, env, assetId: id,
+      effect: `asset ${id} bound to mint ${mint.slice(0, 12)}…` +
+        (siblings.length > 1 ? ` (${siblings.length} registrations for this mint)` : ''),
     });
-    return note({ ok: true, name: env.name, env, assetId: id, effect: `asset ${id} bound to mint ${hex(env.mint).slice(0, 12)}…` });
   }
 
   if (env.op === OP.CHECKPOINT) {
@@ -191,6 +207,41 @@ export async function verifyProof(leaf, proof, expectedMerkle) {
     acc = step.side === 'L' ? await H(TAG.NODE, sib, acc) : await H(TAG.NODE, acc, sib);
   }
   return hex(acc) === expectedMerkle;
+}
+
+/**
+ * The asset a reader should treat as canonical for a Solana mint: the earliest
+ * registration, by (height, position). Deterministic, so every indexer picks
+ * the same one without coordinating.
+ *
+ * This is a DISCOVERY convention, not a validity rule. Nothing in the rule
+ * table privileges it, and a claim against a later registration is perfectly
+ * valid — it is simply a claim against a different asset. The practical
+ * consequence for a launcher: register before you announce, because the only
+ * way to lose this slot is to let someone register your mint first. The
+ * asset_id is the real identity, the way a contract address is; publish it.
+ */
+export function canonicalFor(state, mintHex) {
+  const ids = state.byMint.get(mintHex);
+  if (!ids?.length) return null;
+  return ids
+    .map((id) => state.assets.get(id))
+    .sort((a, b) => (a.height - b.height) || (a.index - b.index) || (a.registrationOrder - b.registrationOrder))[0];
+}
+
+/** every registered asset, with its issuance, newest registration last */
+export function assetList(state) {
+  return [...state.assets.values()]
+    .sort((a, b) => (a.height - b.height) || (a.index - b.index))
+    .map((a) => {
+      const canonical = canonicalFor(state, a.mint);
+      return {
+        ...a,
+        ...supplyOf(state, a.assetId),
+        canonical: canonical?.assetId === a.assetId,
+        contested: (state.byMint.get(a.mint)?.length ?? 1) > 1,
+      };
+    });
 }
 
 /** supply of one asset, computed from public data on both chains */

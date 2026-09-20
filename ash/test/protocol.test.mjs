@@ -45,7 +45,7 @@ async function held(c, wallet, txid) {
 
 test('every public record fits the OP_RETURN data limit', () => {
   const sizes = {
-    GENESIS: encode({ op: OP.GENESIS, mint: new Uint8Array(32), decimals: 6, rateNum: 1, rateDen: 1, flags: 0 }).length,
+    GENESIS: encode({ op: OP.GENESIS, mint: new Uint8Array(32), decimals: 6, rateNum: 1, rateDen: 1, flags: 0, symbol: 'ASH' }).length,
     CLAIM: encode({ op: OP.CLAIM, assetId: new Uint8Array(8), burnRef: new Uint8Array(16), cmx: new Uint8Array(32) }).length,
     CHECKPOINT: encode({ op: OP.CHECKPOINT, height: 1, count: 1, root: new Uint8Array(32) }).length,
     PASS: encode({ op: OP.PASS, planHash: new Uint8Array(32) }).length,
@@ -53,7 +53,7 @@ test('every public record fits the OP_RETURN data limit', () => {
   for (const [name, n] of Object.entries(sizes)) {
     assert.ok(n <= MAX_OP_RETURN_DATA, `${name} is ${n} bytes, over the ${MAX_OP_RETURN_DATA}-byte limit`);
   }
-  assert.deepEqual(sizes, { GENESIS: 48, CLAIM: 62, CHECKPOINT: 46, PASS: 38 });
+  assert.deepEqual(sizes, { GENESIS: 52, CLAIM: 62, CHECKPOINT: 46, PASS: 38 });
 });
 
 test('public records round-trip and reject trailing bytes', () => {

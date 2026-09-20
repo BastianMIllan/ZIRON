@@ -94,7 +94,7 @@ the reason there is no relayer.
 
 | opcode | name | body | total |
 |---|---|---|---|
-| `0x01` | `GENESIS` | `mint[32] ‖ decimals ‖ rate_num[4] ‖ rate_den[4] ‖ flags` | **48 B** |
+| `0x01` | `GENESIS` | `mint[32] ‖ decimals ‖ rate_num[4] ‖ rate_den[4] ‖ flags ‖ sym_len ‖ symbol[0..8]` | **49–57 B** |
 | `0x02` | `CLAIM` | `asset_id[8] ‖ burn_ref[16] ‖ cmx[32]` | **62 B** |
 | `0x03` | `CHECKPOINT` | `height[4] ‖ count[4] ‖ root[32]` | **46 B** |
 | `0x04` | `PASS` | `plan_hash[32]` | **38 B** |
@@ -157,6 +157,45 @@ next holder decrypt that one note, read its memo, and recompute its nullifier.
 The key is dead on disclosure — it was used for exactly one note, which is
 already spent — so it reveals that hop and nothing else. **Provenance travels
 forward; privacy does not travel backward.**
+
+## 5a. Registration — the launchpad
+
+Anyone may register an asset by publishing a `GENESIS` record naming any Solana
+mint. There is no gate, no allowlist and no fee beyond the transaction itself.
+A launchpad that needs permission is not a launchpad.
+
+    asset_id = H(ASH1/asset, genesis_txid)[0..8]
+
+The asset_id is a function of the transaction that registered it, so a launcher
+learns it only once that transaction is mined. It is the asset's identity, the
+way a contract address is, and it is what a project publishes.
+
+The rate is `rate_num / rate_den` asset units per burned base unit, fixed at
+genesis and never renegotiable. The symbol is a display ticker, cosmetic, not
+unique, and capped at eight bytes.
+
+### Two people registering the same mint
+
+This follows from permissionless registration and has to be stated rather than
+wished away. Both registrations are valid. They are **different assets**, with
+different asset_ids and entirely separate supplies: inflating one never touches
+the other, and a claim is judged against whichever asset it names.
+
+For discovery, the **earliest registration by `(height, position)` is
+canonical**. Every indexer computes that identically without coordinating.
+
+This is a convention, not a rule. Nothing in the rule table privileges the
+canonical asset, and `assetList()` flags every registration of a contested mint
+so a reader is warned rather than quietly misled.
+
+What it means for a launcher, plainly: **register before you announce**, because
+the only way to lose the canonical slot is to let somebody take it first. And
+publish your asset_id, because that is the identity a careful buyer checks.
+
+One thing a squatter cannot do is steal your burns. A burn can be claimed once
+across the whole ledger (R5), and only under an asset bound to that same mint
+(R8) — so a squatted asset can inflate itself, and in doing so it consumes the
+burn it cites and gets nothing that anybody has to honour.
 
 ## 6. Transactions
 
