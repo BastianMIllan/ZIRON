@@ -18,7 +18,7 @@
 <header class="hud" id="hud">
   <a class="hud-mark" href="#top"><span class="seal-glyph" aria-hidden="true"></span><span>ASH<em> / PROTOCOL</em></span></a>
   <nav class="hud-nav" aria-label="Main navigation">
-    <a href="#what" class="active">What it is</a><a href="#different">Why it differs</a><a href="#ledger">Explorer</a><a href="#forgery">Attack lab</a><a href="#spec">Spec</a>
+    <a href="#what" class="active">What it is</a><a href="#different">Why it differs</a><a href="#launchpad">Launchpad</a><a href="#ledger">Explorer</a><a href="#forgery">Attack lab</a><a href="#spec">Spec</a>
   </nav>
   <div class="hud-stats">
     <span class="chip chip-sim" id="chip-mode" title="No mainnet deployment. Both chains and Ironwood cryptography are simulated; the ASH codec, indexer and verifier are shared with the CLI.">SIM</span>
@@ -180,8 +180,46 @@
   </div>
 </section>
 
+<section class="band" id="launchpad">
+  <div class="band-head">
+    <span class="band-index">03</span>
+    <h2>Launchpad</h2>
+    <p>Registration is permissionless. Publish one record naming any Solana mint, fix an issuance rate, and that token has a private form on Zcash. No gate, no allowlist, nobody to ask.</p>
+  </div>
+
+  <div class="asset-table">
+    <div class="asset-head">
+      <span>ticker</span><span>asset_id</span><span>rate</span><span>claims</span><span>issued</span><span id="asset-count">&mdash;</span>
+    </div>
+    <div id="asset-rows"></div>
+  </div>
+
+  <div class="launch-grid">
+    <form class="launch-form" id="launch-form">
+      <span class="section-kicker">REGISTER AN ASSET</span>
+      <label>Solana mint
+        <input id="launch-mint" spellcheck="false" autocomplete="off" placeholder="base58 address, or 32 bytes of hex">
+      </label>
+      <div class="launch-row">
+        <label>Ticker<input id="launch-symbol" maxlength="8" spellcheck="false" autocomplete="off" placeholder="ASH"></label>
+        <label>Rate<input id="launch-rate" value="1:1" spellcheck="false" autocomplete="off"></label>
+        <label>Decimals<input id="launch-decimals" type="number" value="6" min="0" max="18"></label>
+      </div>
+      <div class="launch-actions">
+        <button class="btn btn-primary" type="submit"><i data-icon="terminal"></i> Build genesis record</button>
+        <button class="btn btn-ghost" type="button" id="launch-register" disabled>Register in simulation</button>
+      </div>
+      <p class="launch-status" id="launch-status">The rate is asset units per burned base unit, and it is fixed forever at genesis.</p>
+      <pre class="launch-record" id="launch-record"></pre>
+      <p class="privacy-note">Your <code>asset_id</code> is <code>H(ASH1/asset, genesis_txid)</code>, so it is only known once the transaction is mined. Register before you announce: the earliest registration for a mint holds the canonical slot.</p>
+    </form>
+
+    <div class="asset-detail" id="asset-detail"></div>
+  </div>
+</section>
+
 <section class="band" id="holder">
-  <div class="band-head"><span class="band-index">03</span><h2>your note. your proof.</h2><p>Private rail / demo viewing keys. A holder verifies their own lineage, back to the burn.</p></div>
+  <div class="band-head"><span class="band-index">04</span><h2>your note. your proof.</h2><p>Private rail / demo viewing keys. A holder verifies their own lineage, back to the burn.</p></div>
   <div class="holder-toolbar">
     <label>Demo holder <select id="holder-select" aria-label="Demo holder"></select></label>
     <button class="btn btn-ghost" id="verify-holder"><i data-icon="rotate-ccw"></i> Verify lineage</button>
@@ -197,7 +235,7 @@
 </section>
 
 <section class="band band-alt" id="mechanism">
-  <div class="band-head"><span class="band-index">04</span><h2>the mechanism</h2><p>Public destruction. Private possession. Two rails, one provenance.</p></div>
+  <div class="band-head"><span class="band-index">05</span><h2>the mechanism</h2><p>Public destruction. Private possession. Two rails, one provenance.</p></div>
   <div class="pipeline" id="pipeline"><div class="pipe-line"><span class="pipe-packet"></span></div>
     <ol class="stages">
       <li class="stage"><span class="stage-num">01</span><h3>genesis</h3><p>A 48-byte record binds an asset to one Solana mint. Its issuance rate is fixed at genesis.</p><span class="stage-chain chain-zec">zcash / public</span></li>
@@ -216,7 +254,7 @@
 </section>
 
 <section class="band" id="anatomy">
-  <div class="band-head"><span class="band-index">05</span><h2>anatomy of a record</h2><p>Four public opcodes. No record for a whole transfer.</p></div>
+  <div class="band-head"><span class="band-index">06</span><h2>anatomy of a record</h2><p>Four public opcodes. No record for a whole transfer.</p></div>
   <div class="anatomy">
     <div class="anatomy-controls"><div class="seg" id="op-select" role="tablist" aria-label="Public opcode"></div><span class="rail-label">PUBLIC RAIL / ASH1</span></div>
     <div class="anatomy-grid"><div class="dump" id="dump" aria-label="Hex dump"></div>
@@ -227,12 +265,12 @@
 </section>
 
 <section class="band band-alt" id="rules">
-  <div class="band-head"><span class="band-index">06</span><h2>the rule is the product</h2><p>Fifteen rules, shared by the protocol and this page. Every refusal names its reason.</p></div>
+  <div class="band-head"><span class="band-index">07</span><h2>the rule is the product</h2><p>Fifteen rules, shared by the protocol and this page. Every refusal names its reason.</p></div>
   <div class="rulegrid" id="rulegrid"></div>
 </section>
 
 <section class="band" id="forgery">
-  <div class="band-head"><span class="band-index">07</span><h2>attack the protocol</h2><p>A hostile burner or sender. Two independent verdicts: the public claim ledger, and the buyer who verifies.</p></div>
+  <div class="band-head"><span class="band-index">08</span><h2>attack the protocol</h2><p>A hostile burner or sender. Two independent verdicts: the public claim ledger, and the buyer who verifies.</p></div>
   <div class="attack"><div class="attack-buttons" id="attack-buttons"></div>
     <div class="attack-console">
       <div class="attack-log" id="attack-log" role="log" aria-live="polite"><p class="al-idle">Isolated simulation / standing by</p></div>
@@ -247,7 +285,7 @@
 </section>
 
 <section class="band band-alt" id="spec">
-  <div class="band-head"><span class="band-index">08</span><h2>the specification</h2><p>ASH//1 / shielded carrier notes / public claim ledger</p></div>
+  <div class="band-head"><span class="band-index">09</span><h2>the specification</h2><p>ASH//1 / shielded carrier notes / public claim ledger</p></div>
   <div class="speclayout">
     <article class="speccard"><h3>public rail</h3><table class="ops">
       <tr><td><code>0x01</code></td><td>GENESIS</td><td>48 B / mint and issuance rate</td></tr>

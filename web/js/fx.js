@@ -86,9 +86,12 @@ export function lattice(canvas) {
 // ── cold start ────────────────────────────────────────────────────
 
 export function boot(el, logEl) {
+  if (el.hidden) return { async line() {}, async gap() {}, finish() {}, get done() { return true; } };
   let done = false;
-  const finish = () => {
+  const finish = (event) => {
+    event?.preventDefault?.();
     if (done) return; done = true;
+    scrollTo({ top: 0, left: 0, behavior: 'instant' });
     el.classList.add('out');
     setTimeout(() => { el.hidden = true; }, 520);
     removeEventListener('keydown', finish);
