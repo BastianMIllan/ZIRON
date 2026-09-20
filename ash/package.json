@@ -1,0 +1,15 @@
+{
+  "name": "ash-protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ASH//1 — burn a token on Solana, hold it as a shielded note on Zcash Ironwood",
+  "bin": { "ash": "bin/ash.mjs" },
+  "scripts": {
+    "demo": "node bin/ash.mjs demo",
+    "rules": "node bin/ash.mjs rules",
+    "bytes": "node bin/ash.mjs bytes",
+    "test": "node --test test/protocol.test.mjs",
+    "live": "node test/live-solana.mjs"
+  }
+}

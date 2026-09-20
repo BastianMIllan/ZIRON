@@ -1,0 +1,145 @@
+# ASH
+
+**Burn it on Solana. Hold it on Zcash, where nobody can see it.**
+
+Your token dies on Solana and comes back as a shielded note on Zcash. Sending it
+is spending it, which Zcash already lets you do exactly once. The fire is
+public — anyone can add up what was destroyed. Where the ash lands is not.
+
+```
+burn on solana  ──►  claim on zcash  ──►  a shielded note that is the token
+   public                public                      private
+```
+
+---
+
+## why this is not another inscription
+
+Everything in this space so far writes the asset onto Zcash's **transparent**
+chain as an inscription, and then has an indexer decide, by convention, which of
+two conflicting records counts. That is a database pretending to be a chain, on
+the one chain in existence whose entire purpose is that nobody can read it.
+
+ASH puts the asset **inside the shielded pool**.
+
+Since **NU6.3** (mainnet height 3,428,143, July 2026) new shielded value lives in
+the **Ironwood** pool. Ironwood reuses Orchard's action encoding, and that gives
+one structural property:
+
+> each action carries exactly one spend and one output, and a created note's
+> `rho` is the nullifier of the note spent in the same action
+
+So *the note that replaced this note* is fixed by the circuit. Not by an
+indexer, not by first-seen, not by anyone's convention. Combine that with the
+512-byte encrypted memo and you can carry an asset's whole provenance inside the
+note itself, as a chain of one-time viewing keys that are dead the moment they
+are handed over.
+
+| | inscription-as-NFT | ASH |
+|---|---|---|
+| where the asset lives | a transparent inscription | a shielded Ironwood note |
+| double-spend | indexer convention | the nullifier set |
+| transfers | undefined | spend the note; 1→1 leaves **no public trace** |
+| ownership | a reused transparent address, in public | a shielded note nobody can see |
+| amounts | public | private |
+| supply | trust the indexer | computable exactly, by anyone, from two public chains |
+| who verifies | a server | you, over your own lineage, `O(your hops)` |
+
+## how it works
+
+**Genesis.** One 48-byte record binds the asset to your Solana mint and fixes the
+issuance rate forever.
+
+**Mint.** Burn your token on Solana. Then publish one Zcash transaction carrying
+a public 62-byte `CLAIM { asset_id, burn_ref, cmx }` and the shielded carrier
+note it names. You do this yourself. There is no minter, no relayer, no bridge,
+and nothing on Solana ever needs to know a Zcash address.
+
+The CLAIM is public for exactly one reason: a carrier is shielded, so without a
+public marker a burner could mint two carriers from one burn and sell both, and
+neither buyer could detect the other.
+
+**Send.** Spend the carrier. The successor is the output in the same action. A
+whole transfer publishes **nothing at all** — it is an ordinary Ironwood
+transaction, indistinguishable from any other.
+
+**Split.** One carrier into up to eight, and here a 38-byte public commitment is
+required. Each recipient reads a different encrypted memo, so a dishonest
+splitter could otherwise show each of them a different division that conserves in
+isolation — and every one would verify. One commitment per split makes the
+division single-valued: you can tell many stories, you can only publish one hash.
+
+**Verify.** Your memo hands you the previous note's viewing key. Decrypt that one
+note, recompute its nullifier, find it on chain — that proves your note really
+replaced it. Walk back to the burn. No server, no API, no trust.
+
+## what is public and what is not
+
+**Public:** that a burn happened and for how much, that someone claimed it, and
+the total ever issued. Split counts, with nothing inside them.
+
+**Private:** who holds what, every amount in circulation, and every whole
+transfer, completely.
+
+**The honest cost:** a holder learns the one-time viewing keys of the earlier
+hops in *their own* lineage — each already spent, each revealing that hop and
+nothing else. Other lineages stay invisible, and past holders learn nothing about
+future ones. This is the same price RGB pays for client-side validation, and it
+is better said out loud than discovered later.
+
+## run it
+
+```bash
+npm run demo     # the whole protocol end to end, including the attacks
+npm run rules    # fifteen rules, and the reason each one exists
+npm run bytes    # every record type, as bytes
+npm test         # 26 tests; every rule has one that makes it fire
+```
+
+Against real Solana mainnet:
+
+```bash
+node bin/ash.mjs burn <signature>           # parse a burn, print its burn_ref
+node bin/ash.mjs scan --mint <mint> -n 200  # index a mint's burns
+```
+
+No dependencies. No build step.
+
+## status, plainly
+
+There is no mainnet deployment.
+
+**Real:** the record formats, the fifteen rules, the claim ledger, the Merkle
+checkpoints, the client-side verifier, and the Solana side — which reads live
+mainnet burns today.
+
+**Simulated:** Ironwood. `src/sim.js` models the action structure faithfully
+(one spend and one output per action, `rho` = the nullifier spent alongside it)
+and stands in for the primitives. The crypto sits behind one interface, so
+binding the real `orchard 0.15.5` crate touches that file and no other.
+
+**The largest open risk**, stated in full in [SPEC.md](SPEC.md) §11: the stock
+`orchard` builder deliberately shuffles spends and outputs independently so that
+action position reveals nothing. ASH wants the carrier's spend and its
+successor's output in the same action. That likely needs bundle construction
+below the stock `Builder`. If it turns out to be impossible, R10's core check —
+that the predecessor's nullifier appears in the transaction at all — still holds,
+and splits already lean on the public commitment instead.
+
+## layout
+
+```
+SPEC.md            the protocol, with citations and open questions
+src/envelope.js    public rail: GENESIS, CLAIM, PASS, CHECKPOINT
+src/memo.js        private rail: the carrier memo
+src/rules.js       R1–R15
+src/indexer.js     the public claim ledger and supply
+src/verify.js      client-side lineage verification
+src/solana.js      live mainnet burn reading
+src/sim.js         a simulated Ironwood
+bin/ash.mjs        the tool
+```
+
+---
+
+*supply is destruction. everything after it is yours.*

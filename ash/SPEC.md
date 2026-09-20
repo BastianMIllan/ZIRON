@@ -1,0 +1,339 @@
+# ASH//1 — burn-anchored shielded assets on Zcash
+
+**Status.** Draft 1, implemented and tested against a simulated Ironwood. No
+mainnet deployment. The Solana side talks to mainnet today. Claims about Zcash
+are cited; anything unverified is marked **[verify]**.
+
+> Burn your token on Solana. Claim it on Zcash, where it becomes a shielded
+> note. Send it by spending it. The fire is public; nobody sees where the ash
+> lands.
+
+---
+
+## 0. What this is
+
+Zcash cannot hold assets. ZIP 226 and 227 are drafts. And as of **NU6.3**
+(mainnet height **3,428,143**, late July 2026) the Orchard pool is
+withdrawal-only — [ZIP 258](https://zips.z.cash/zip-0258): *"the Orchard pool
+can only be spent from (not added to)"*, and *"Every Orchard-pool Action MUST be
+created with cross-address transfers disabled."* New shielded value now lives in
+the **Ironwood** pool, in v6 transactions ([ZIP 229](https://zips.z.cash/zip-0229)).
+
+Ironwood is where ASH lives, and Ironwood gives it one structural gift:
+
+> *"Ironwood Action descriptions use the same `OrchardAction` encoding as Orchard
+> Action descriptions."* — ZIP 229
+
+So each action still carries exactly one spend and one output, and a created
+note's `rho` is still the nullifier of the note spent in the same action. That
+makes "the note that replaced this one" a fact fixed by the circuit, not a
+convention chosen by an indexer.
+
+ASH is the smallest protocol that turns that into an asset:
+
+* the **asset is an ordinary Ironwood note** — a carrier
+* **sending it is spending it**, and consensus permits that exactly once
+* **provenance travels in the 512-byte encrypted memo** as a chain of one-time
+  full viewing keys, each dead the moment it is disclosed
+* **issuance is anchored in a Solana burn**, so supply is destruction and
+  nothing else
+
+There is no issuer, no minter, no relayer and no bridge. A burner claims their
+own burn.
+
+## 1. The two rails
+
+| | public rail | private rail |
+|---|---|---|
+| where | transparent `OP_RETURN` on Zcash | the Ironwood note's encrypted memo |
+| who reads it | everyone | the holder only |
+| carries | asset registration, claim markers, split commitments | amount, predecessor, predecessor's viewing key, division |
+| size | ≤ 80 bytes, one per transaction | ≤ 512 bytes (ZIP 302) |
+
+**Why a public rail exists at all.** A carrier is shielded, so nobody can see
+that a burn was already claimed. Without a public marker a burner could mint two
+carriers from one burn and sell both, and neither buyer could detect the other.
+The CLAIM record is that marker, and it is the only public artefact an asset
+produces after issuance.
+
+## 2. Notation
+
+    H(tag, m)   BIP-340 tagged hash: SHA256(SHA256(tag) || SHA256(tag) || m)
+    LE(n, w)    unsigned little-endian integer in w bytes
+    ||          concatenation
+
+Tags: `ASH1/burn`, `ASH1/asset`, `ASH1/plan`, `ASH1/leaf`, `ASH1/node`, `ASH1/root`.
+
+SHA-256, because the public rail is Bitcoin-derived transparent script and every
+verifier already has it. The shielded rail never uses these: commitments,
+nullifiers and note encryption are Ironwood's own primitives, computed by the
+`orchard` crate and never re-derived.
+
+## 3. The Solana side
+
+A burn is eligible when, in one **finalized**, successful transaction:
+
+1. a Token or Token-2022 `burn` / `burnChecked` destroys the registered mint;
+2. the amount is taken from the token program's own accounting, never the raw
+   instruction argument;
+3. a Memo instruction tags it: `ASH1|<asset_id hex>`.
+
+    burn_ref = H(ASH1/burn, signature)[0..16]
+
+Sixteen bytes instead of sixty-four; 128 bits is past any birthday concern for a
+set this size. The memo **does not name a Zcash address** — the burner claims
+their own burn, so nothing on Solana has to know anything about Zcash. That is
+the reason there is no relayer.
+
+## 4. The public rail: record formats
+
+    offset  size  field
+    0       4     magic "ASH1"
+    4       1     version 0x01
+    5       1     opcode
+
+| opcode | name | body | total |
+|---|---|---|---|
+| `0x01` | `GENESIS` | `mint[32] ‖ decimals ‖ rate_num[4] ‖ rate_den[4] ‖ flags` | **48 B** |
+| `0x02` | `CLAIM` | `asset_id[8] ‖ burn_ref[16] ‖ cmx[32]` | **62 B** |
+| `0x03` | `CHECKPOINT` | `height[4] ‖ count[4] ‖ root[32]` | **46 B** |
+| `0x04` | `PASS` | `plan_hash[32]` | **38 B** |
+
+All four fit Zebra's data-carrier policy: a script of at most 83 bytes (80 bytes
+of data), at most one `OP_RETURN` output per transaction. **[verify]** against
+the deployed node's policy before mainnet.
+
+`asset_id = H(ASH1/asset, genesis_txid)[0..8]`.
+
+There is no extension opcode. A new opcode changes what supply means, which is a
+fork and should look like one.
+
+## 5. The private rail: the carrier memo
+
+    magic[4] ‖ version ‖ kind ‖ asset_id[8] ‖ amount[8] ‖ has_prev     = 23 B
+    if has_prev: prev_txid[32] ‖ fvk_prev[96]                          = 128 B
+    plan_n
+    plan[i]: cmx[32] ‖ amount[8]                                       = 40 B each
+
+A freshly minted carrier is 64 bytes; a transferred one is `152 + 40n`. The
+512-byte memo therefore allows **n ≤ 8** outputs per transfer, which is the
+declared maximum. Everything after the payload must be zero: a memo is a
+fixed-size field, so trailing bytes would be a second undeclared meaning for the
+same note.
+
+`fvk_prev` is the trick. Handing over a spent note's full viewing key lets the
+next holder decrypt that one note, read its memo, and recompute its nullifier.
+The key is dead on disclosure — it was used for exactly one note, which is
+already spent — so it reveals that hop and nothing else. **Provenance travels
+forward; privacy does not travel backward.**
+
+## 6. Transactions
+
+### Mint (claim a burn)
+
+One Zcash transaction containing:
+
+* an `OP_RETURN` `CLAIM { asset_id, burn_ref, cmx }` — public
+* an Ironwood output: the carrier, to a key the burner controls — private
+
+The burner builds this themselves. Nobody else is involved and nobody else can
+redirect it, because nobody else is in the path.
+
+### Whole transfer (1 → 1)
+
+Spend the carrier; the successor is the output in the same action. **Publishes
+nothing.** Its amount must equal its predecessor's, so there is nothing to
+equivocate about, and the transaction is indistinguishable from any other
+Ironwood transaction.
+
+### Split (1 → n, n ≤ 8)
+
+Spend the carrier into several outputs, and publish
+
+    plan_hash = H(ASH1/plan, nullifier_spent ‖ n ‖ (cmx_i ‖ amount_i) * n)
+
+in a `PASS` record. This is required, and it is the subtlest rule in the
+protocol. Each recipient reads a *different* encrypted memo, so a dishonest
+splitter could hand each of them a different division that conserves in
+isolation — and every one of them would verify locally. One public commitment
+per split makes the division single-valued. A splitter can tell many stories but
+can only publish one hash.
+
+The cost is honest and bounded: an observer learns that an ASH split happened at
+some height, and learns neither the asset, the parties, the amounts, nor which
+notes were involved.
+
+### Destroy
+
+Spend a carrier without a protocol memo in the successor. The lineage ends.
+
+## 7. Rules
+
+| | name | rail | refuses |
+|---|---|---|---|
+| R1 | VERSION | both | not an ASH1 v1 record |
+| R2 | OPCODE | both | undefined opcode or memo kind |
+| R3 | SHAPE | both | malformed body, wrong length, non-zero padding |
+| R4 | NO_BURN | solana | burn_ref resolves to no finalized burn of the mint |
+| R5 | CLAIMED | zcash | an earlier CLAIM already cites this burn |
+| R6 | AMOUNT | both | carrier amount ≠ burn × genesis rate |
+| R7 | NO_CARRIER | zcash | the CLAIM names a commitment not in its transaction |
+| R8 | ASSET | both | unregistered asset, or a burn of a different mint |
+| R9 | LINEAGE | zcash | the supplied viewing key opens no carrier there |
+| R10 | SUCCESSOR | zcash | the predecessor was never spent by this transaction |
+| R11 | CONSERVE | zcash | the plan does not sum to the predecessor amount |
+| R12 | PLAN | zcash | this note is not in the declared plan |
+| R13 | DEPTH | both | not final |
+| R14 | SEALED | zcash | a claim after issuance was sealed |
+| R15 | PLANHASH | zcash | a split with no matching public commitment |
+
+Ties in R5 are broken by `(height, position)`, which is a total order and needs
+no first-seen convention.
+
+## 8. Who checks what
+
+This is the part that makes ASH work, and it is worth stating separately.
+
+**The public ledger** replays every `OP_RETURN` and the burns they cite. It
+computes, exactly, *how much of the asset has been legitimately issued* — because
+a CLAIM is public and the burn amount is public on Solana. It cannot see who
+holds anything or what any carrier is worth, and it is not supposed to.
+
+**The holder** walks their own lineage. Their verifier is the only thing that can
+check R6, R9, R10, R11, R12 and R15, because those need the encrypted memos.
+
+A burner who inflates the amount in their memo therefore gets a CLAIM the public
+ledger accepts — and defrauds only someone who never verifies. Public supply
+still counts the honest figure, which is the burn times the rate. The demo prints
+both verdicts side by side for exactly this reason.
+
+## 9. Verification algorithm
+
+Given a note you decrypted with your own incoming viewing key, in transaction
+`T_k`:
+
+1. Decode the memo. *(from the sender, encrypted to you)*
+2. Check your `cmx` is in `plan` at the amount claimed → R12. *(derived)*
+3. Check every `cmx` in `plan` is an Ironwood output of `T_k` → R12. *(chain)*
+4. If `has_prev = 0`: this is a root.
+   a. `T_k` must carry a `CLAIM` naming your `cmx` → R7. *(chain)*
+   b. Resolve `burn_ref` on Solana → R4, R13. *(chain)*
+   c. Check `Σ plan = burn.amount × rate` → R6. *(chain + genesis)*
+   d. Check no earlier CLAIM cites this burn → R5. *(public ledger)*
+   e. Done.
+5. Otherwise, fetch `T_{k-1}` *(chain)* and:
+   a. Derive `ivk` from `fvk_prev`; it must decrypt a carrier there → R9.
+   b. Check `Σ plan = amount_{k-1}` → R11.
+   c. Recompute `nf_{k-1}`; it must appear in `T_k`'s nullifiers → R10.
+   d. If you are the primary successor, `rho_k = nf_{k-1}`. *(circuit)*
+   e. If `n > 1`, the published `plan_hash` must match → R15.
+   f. Recurse.
+
+Cost is `O(length of your lineage)`, not `O(chain)`. No third party is consulted
+at any step.
+
+## 10. Privacy, stated exactly
+
+**Private.** Who holds which carrier. Every amount in circulation. Every whole
+transfer, completely — no public trace of any kind. Diversified addresses mean
+there is no address to cluster.
+
+**Public.** That a burn happened on Solana, for how much, and that *someone*
+claimed it on Zcash at a given height. The count of splits, and nothing inside
+them. Total issued.
+
+**What a holder learns about the past.** The one-time viewing keys of every prior
+hop in *their own* lineage. Each such key opened exactly one note, which is
+already spent. They learn the amounts along that chain. They learn nothing about
+any other lineage, and past holders learn nothing about future ones.
+
+That last point is the honest cost of client-side validation, and it is the same
+cost RGB pays. It is worth saying out loud rather than discovering later.
+
+## 11. What is verified, and what is not
+
+**Verified against primary sources:**
+
+* Orchard is withdrawal-only post-NU6.3; Ironwood is the successor pool —
+  ZIP 258, mainnet height 3,428,143.
+* Ironwood actions reuse the `OrchardAction` encoding — ZIP 229.
+* `enableCrossAddress` bit 2: *"1 = cross-address transfers enabled, the normal
+  case for Ironwood-pool actions"* — ZIP 229. So ordinary transfers are legal in
+  Ironwood and forbidden in Orchard.
+* librustzcash ships NU6.3 support: `orchard 0.15.5`, `zcash_primitives 0.30.1`,
+  `zcash_protocol 0.10.6`, `zcash_keys 0.16.1`, `zcash_client_backend 0.24.0`.
+* The Solana side: burn parsing, `burn_ref`, and mint scanning run against
+  mainnet in `src/solana.js` and are exercised by `test/live-solana.mjs`.
+
+**[verify] before mainnet:**
+
+* Zebra/zcashd relay policy for a valued `OP_RETURN` output, the exact data
+  limit, and the one-per-transaction rule, as deployed.
+* **Action pairing control.** The stock `orchard` builder shuffles spends and
+  outputs independently (`indexed_spends.shuffle(&mut rng)`, then zip) precisely
+  so that action position reveals nothing. ASH needs the carrier's spend and the
+  successor's output in the *same* action. This is the single largest
+  implementation risk: it likely requires building the bundle below the stock
+  `Builder`, or an upstream API for pinned pairing.
+  *Mitigation if it proves impossible:* R10's core check is that the
+  predecessor's nullifier appears in the transaction at all, which holds without
+  pairing control; the `rho` equality becomes an optimisation rather than a
+  requirement, and splits already rely on the public plan commitment.
+* Ironwood note-plaintext lead byte and `rcm` derivation (ZIP 2005) when binding
+  the real crypto.
+* Whether ZIP 302's 512-byte memo is unchanged for Ironwood.
+
+## 12. Threat model
+
+| attack | stopped by |
+|---|---|
+| claim a burn that never happened | R4 |
+| claim the same burn twice | R5, first by (height, position) |
+| mint more than the burn entitles | R6, at the buyer |
+| claim naming a note that does not exist | R7 |
+| burn a different token | R8 |
+| fabricate a predecessor's viewing key | R9 — it decrypts nothing |
+| claim a predecessor that was never spent | R10 — no nullifier |
+| split out more than went in | R11 |
+| hand a buyer a note outside the plan | R12 |
+| promise one note to two buyers | R15 — one commitment, one story |
+| spend someone else's carrier | impossible — it cannot sign |
+| double-spend a carrier | impossible — the nullifier set |
+| censor a mint | pointless — the burner claims their own burn |
+
+There is no admin key, because there is nowhere in this design to put one.
+
+## 13. Implementation
+
+    src/util.js        bytes, hex, base58
+    src/hash.js        tagged hashes, burn_ref, asset_id
+    src/envelope.js    public-rail codec, 80-byte budget enforced
+    src/memo.js        carrier memo codec, 512-byte budget enforced
+    src/rules.js       the fifteen rules and why each exists
+    src/indexer.js     public claim ledger, supply, Merkle checkpoints
+    src/verify.js      client-side lineage verification
+    src/solana.js      real mainnet burn reading and mint scanning
+    src/sim.js         a simulated Ironwood, faithful in action structure
+    bin/ash.mjs        demo · rules · bytes · burn · scan
+    test/              26 tests; every rule has one that makes it fire
+
+The crypto is behind one object (`detect`, `nullifier`). Swapping the simulator
+for the real `orchard` crate is a change to `src/sim.js` and nothing else — no
+file in `verify.js`, `memo.js`, `envelope.js` or `indexer.js` knows which one it
+is talking to.
+
+## 14. Milestones
+
+* **M0** — this repository: protocol, rules, verifier, ledger, live Solana reads.
+* **M1** — bind real Ironwood crypto via `orchard 0.15.5`; resolve the action-pairing
+  question and record the answer here.
+* **M2** — testnet: genesis, a real burn, a real claim, a real transfer.
+* **M3** — a wallet that scans for carriers and verifies on receipt.
+* **M4** — ZSA conversion when ZIP 226/227 land: fix a height, take the claim
+  ledger, issue against it.
+
+## 15. Non-goals
+
+Not a bridge; there is no return path. Not a DEX. Not a general VM — four public
+opcodes, one memo kind. Not a claim that Zcash has shielded assets today. It does
+not. This is what can be built while that is true.
