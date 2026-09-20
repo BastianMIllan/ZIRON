@@ -91,6 +91,21 @@ nothing else. Other lineages stay invisible, and past holders learn nothing abou
 future ones. This is the same price RGB pays for client-side validation, and it
 is better said out loud than discovered later.
 
+## what works today
+
+| | |
+|---|---|
+| protocol | rules, codec, claim ledger, Merkle checkpoints, client-side verifier |
+| launchpad | permissionless registration for any Solana mint, discovery, squatting settled |
+| Ironwood crypto | **real** — `orchard 0.15.5`, not a stand-in |
+| transfers | built, proven, signed and verified against the NU6.3 circuit in **~731 ms** |
+| wallet | keys, scanning, verification, balances, and the contents of claims, sends and splits |
+| Solana | reads live mainnet burns |
+| **not yet** | v6 transaction assembly and broadcast — needs a node |
+
+The full lifecycle runs end to end on real cryptography: launch an asset, burn,
+claim, scan, verify, send, split, and two attacks refused — `npm run lifecycle`.
+
 ## run it
 
 ```bash
@@ -100,7 +115,7 @@ node bin/ash.mjs assets                 # every registered asset and its issuanc
 npm run demo     # the whole protocol end to end, including the attacks
 npm run rules    # fifteen rules, and the reason each one exists
 npm run bytes    # every record type, as bytes
-npm test         # 26 tests; every rule has one that makes it fire
+npm test         # 45 tests across protocol, crypto, launchpad and lifecycle
 ```
 
 Against real Solana mainnet:
@@ -120,10 +135,21 @@ There is no mainnet deployment.
 checkpoints, the client-side verifier, and the Solana side — which reads live
 mainnet burns today.
 
-**Simulated:** Ironwood. `src/sim.js` models the action structure faithfully
-(one spend and one output per action, `rho` = the nullifier spent alongside it)
-and stands in for the primitives. The crypto sits behind one interface, so
-binding the real `orchard 0.15.5` crate touches that file and no other.
+**Real:** Ironwood cryptography. `ash/crypto` is a Rust sidecar on
+`orchard 0.15.5` doing nine primitives and nothing else. `src/sim.js` is still
+there for the simulated suite, behind the same interface — the protocol modules
+never learn which one they are talking to.
+
+**Simulated:** the two chains. There is no node here.
+
+**The version trap, and the guard.** Ironwood notes are `NoteVersion::V3`;
+Orchard's are `V2`. The same inputs under the wrong version give entirely
+different commitments and nullifiers, and neither operation validates anything —
+it fails silently. Flipping the constant was tested: the golden-vector test and
+the encrypt/decrypt round trip both break, while "nullifiers are deterministic
+and key-bound" and "commitments bind the amount" keep passing, because wrong
+values are still deterministic. That is the whole reason those vectors are
+pinned.
 
 **The largest open risk is now closed** ([SPEC.md](SPEC.md) §11.1). The stock
 `orchard` builder shuffles spends and outputs independently, by design, so the

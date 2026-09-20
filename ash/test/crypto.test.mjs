@@ -138,6 +138,43 @@ test('malformed input is refused, not guessed at', opts, async () => {
   }), /fvk|recipient|rho/);
 });
 
+// ── the version lock ───────────────────────────────────────────────
+//
+// Ironwood notes are NoteVersion::V3; Orchard's are V2. The two produce
+// entirely different commitments and nullifiers from identical inputs, and
+// neither operation validates anything — a flipped version yields well-formed,
+// wrong values and nothing throws. Decryption happens to be fail-closed (a
+// lead-byte check, then a commitment comparison), but cmx and nullifier are not
+// guarded at all.
+//
+// So these vectors are pinned. They are this implementation's own output, which
+// makes them a regression lock rather than a conformance claim: if anyone
+// changes POOL_VERSION, or the crate changes the V3 derivation, this breaks
+// loudly instead of quietly producing a ledger nobody can verify.
+
+const GOLDEN = {
+  spendingKey: '01'.repeat(32),
+  fvk: '8aac6d2c0cb0882900541c70b3ebdb859f89e3a586ecbb877f89e3f956aa632ef196a96b9a2ea0092a4f7561f747e9235e71e35b850c708adfe6882ce9e37619aef7fdfb287b9fc47284241276981bfa54bc026f9b9818a3f6d411fee15cc004',
+  address: '13222947fe91cb494c70964068073e72442257663824aa463f2bf67fb5537467922d8202f70908c60b822c',
+  rho: '02'.repeat(32),
+  rseed: '030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc',
+  value: 5460n,
+  cmx: 'c9e56f7e8a42a339cfdf1a843b935af8be2103ec64390981da8e9ac6774cf732',
+  nullifier: 'f7fec156db1d8821b04187b782083466c3489f0e4481e0944ef1a84b16dc3024',
+};
+
+test('Ironwood V3 vectors are pinned', opts, async () => {
+  const { fvk, address } = await iw.derive(GOLDEN.spendingKey);
+  assert.equal(fvk, GOLDEN.fvk, 'key derivation drifted');
+  assert.equal(address, GOLDEN.address, 'address derivation drifted');
+
+  const note = { recipient: address, value: GOLDEN.value, rho: GOLDEN.rho, rseed: GOLDEN.rseed };
+  assert.equal(await iw.cmx(note), GOLDEN.cmx,
+    'commitment drifted — if POOL_VERSION moved to V2 this is where it shows');
+  assert.equal(await iw.nullifierHex(fvk, note), GOLDEN.nullifier,
+    'nullifier drifted — a wrong one is unverifiable and fails silently on chain');
+});
+
 test.after(() => iw?.stop());
 
 // A nullifier of a real note, to use as the rho of the next one — which is

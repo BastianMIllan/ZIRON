@@ -237,8 +237,18 @@ fn run(req: Request) -> Result<Response, String> {
     match req {
         Request::Info => Ok(Response::Info {
             ok: true,
-            pool: "ironwood",
-            note_version: "V3 (ZIP 2005, lead byte 0x03)",
+            // Derived from POOL_VERSION, never a literal: a hardcoded string
+            // would let a wrongly-built sidecar announce the right pool, and
+            // the adapter's guard would pass while every commitment and
+            // nullifier it produced was wrong.
+            pool: match POOL_VERSION {
+                NoteVersion::V3 => "ironwood",
+                NoteVersion::V2 => "orchard",
+            },
+            note_version: match POOL_VERSION {
+                NoteVersion::V3 => "V3 (ZIP 2005, lead byte 0x03)",
+                NoteVersion::V2 => "V2 (ZIP 212, lead byte 0x02)",
+            },
             enc_ciphertext_size: ENC_CIPHERTEXT_SIZE,
             compact_note_size: COMPACT_NOTE_SIZE,
             fvk_bytes: 96,
