@@ -423,8 +423,34 @@ The proof verifies against the NU6.3 verifying key, and a bundle whose real
 spend is unsigned refuses to finalize — authorisation is the chain's rule, not
 one of ours, which is exactly why ASH does not restate it.
 
-Remaining before broadcast: assembling the v6 transaction around this bundle
-with its transparent `OP_RETURN`, and a node to send it to.
+### The assembly path, mapped
+
+`zcash_primitives 0.30.1` carries Ironwood through to a complete transaction,
+so none of this needs hand-assembly:
+
+* `TxVersion::V6` with `BranchId::Nu6_3`; `has_ironwood()` is true.
+* `TransactionData::from_parts_v6` takes a **separate `ironwood_bundle` field**
+  from `orchard_bundle`, and the docs warn that supplying one for the other's
+  field is invalid — the flags and domains are protocol-specific.
+* The high-level `transaction::builder::Builder` has `add_ironwood_spend` and
+  `add_ironwood_output`, and orchestrates the sighash, the transparent bundle
+  and fees itself.
+* `BuildResult::ironwood_meta()` is public, so the pairing check works at this
+  level too.
+
+**Two paths, with different retry costs.** Pairing is randomised either way, so
+one of them must be resampled:
+
+| | retry costs | per transfer |
+|---|---|---|
+| orchard `Builder` directly | one build, **23 ms** — proof is separate | **≈731 ms** |
+| `zcash_primitives` `Builder` | a full build *including the proof* | ≈1.5–2.1 s expected |
+
+The high-level path is far simpler and ~2 s is perfectly usable, so a first
+wallet should take it. The low-level path is the optimisation, available later
+without changing anything the protocol sees.
+
+Remaining before broadcast: a node to send to.
 
 ## 12. Threat model
 
