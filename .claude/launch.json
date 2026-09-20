@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "wax",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["node/serve.mjs"],
+      "port": 4173
+    }
+  ]
+}

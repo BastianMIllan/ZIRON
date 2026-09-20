@@ -1,0 +1,13 @@
+{
+  "name": "wax",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "sealed assets on zcash — single-use seals over transparent anchors, fed by solana burns",
+  "scripts": {
+    "dev": "node node/serve.mjs",
+    "rebuild": "node node/wax.js rebuild",
+    "rules": "node node/wax.js rules",
+    "hexdump": "node node/wax.js hexdump"
+  }
+}

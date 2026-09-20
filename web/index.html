@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en" data-theme="gold">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WAX — sealed assets on zcash</title>
+<meta name="description" content="A burn on Solana becomes a seal on Zcash: single-use seals over transparent anchors, one-time keys, and a 37-byte envelope. Supply is arithmetic, not a promise.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/wax.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070709'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23f4b728'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23070709'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<!-- ───────────────────────────────────────────── screen furniture -->
+<div class="crt" aria-hidden="true">
+  <div class="crt-scan"></div>
+  <div class="crt-sweep"></div>
+  <div class="crt-grain"></div>
+  <div class="crt-vignette"></div>
+</div>
+<canvas id="lattice" aria-hidden="true"></canvas>
+
+<!-- ───────────────────────────────────────────── boot -->
+<div id="boot" class="boot">
+  <pre id="bootlog" class="bootlog" aria-live="polite"></pre>
+  <div class="boot-skip">press any key to skip</div>
+</div>
+
+<!-- ───────────────────────────────────────────── hud -->
+<header class="hud" id="hud">
+  <a class="hud-mark" href="#top">
+    <span class="seal-glyph" aria-hidden="true"></span>
+    <span>WAX<em>//1</em></span>
+  </a>
+  <nav class="hud-nav">
+    <a href="#mechanism">mechanism</a>
+    <a href="#anatomy">anatomy</a>
+    <a href="#rules">rules</a>
+    <a href="#forgery">forgery</a>
+    <a href="#diff">difference</a>
+    <a href="#spec">spec</a>
+  </nav>
+  <div class="hud-stats">
+    <span class="chip chip-sim" id="chip-mode" title="No mainnet deployment. Chains are generated from a fixed seed; the codec, the rules and the indexer are real.">SIM</span>
+    <span class="stat"><em>ZEC</em><b id="stat-zec">—</b></span>
+    <span class="stat"><em>SOL</em><b id="stat-sol">—</b></span>
+    <span class="stat stat-clock"><em>UTC</em><b id="stat-clock">—</b></span>
+  </div>
+</header>
+
+<main>
+
+<!-- ───────────────────────────────────────────── deck -->
+<section class="deck" id="top">
+  <div class="masthead">
+    <div class="masthead-left">
+      <h1 class="wordmark" data-text="WAX">WAX</h1>
+      <p class="tagline">sealed assets on zcash</p>
+    </div>
+    <div class="masthead-right">
+      <p class="lede">
+        A burn on Solana becomes a <b>seal</b> on Zcash mainnet: a live transparent output
+        held by a one-time key, carrying a 37-byte record that cites the destruction it came from.
+      </p>
+      <p class="lede lede-dim">
+        Nobody holds your funds, because there is nothing to hold. Nobody can move your seal,
+        because moving it means spending an output only you can spend. Two seals cannot claim the
+        same burn, because the second one is refused by a numbered rule — and a seal cannot be
+        spent twice, because consensus already refuses that for every output on the chain.
+      </p>
+      <div class="cta">
+        <button class="btn btn-primary" data-scroll="#forgery">attack the minter key</button>
+        <button class="btn" data-cmd="rebuild">rebuild the ledger</button>
+        <button class="btn btn-ghost" data-scroll="#spec">read the spec</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="console">
+    <!-- solana -->
+    <section class="panel panel-sol" aria-labelledby="h-burns">
+      <header class="panel-head">
+        <h2 id="h-burns">burn feed<em>solana</em></h2>
+        <span class="led led-sol" id="led-sol"></span>
+      </header>
+      <div class="panel-cols panel-cols-burn"><span>slot</span><span>signature</span><span>amount</span><span></span></div>
+      <div class="rows" id="feed-burns" role="log" aria-live="off"></div>
+      <footer class="panel-foot" id="foot-burns">—</footer>
+    </section>
+
+    <!-- zcash -->
+    <section class="panel panel-zec" aria-labelledby="h-ledger">
+      <header class="panel-head">
+        <h2 id="h-ledger">ledger<em>zcash mainnet</em></h2>
+        <span class="panel-hint">click a record to open it</span>
+        <span class="led led-zec" id="led-zec"></span>
+      </header>
+      <div class="panel-cols panel-cols-ledger"><span>height</span><span>op</span><span>amount</span><span>record</span><span>verdict</span></div>
+      <div class="rows" id="feed-ledger" role="log" aria-live="off"></div>
+      <footer class="panel-foot" id="foot-ledger">—</footer>
+    </section>
+
+    <!-- state -->
+    <section class="panel panel-state" aria-labelledby="h-state">
+      <header class="panel-head">
+        <h2 id="h-state">state</h2>
+        <span class="led" id="led-state"></span>
+      </header>
+      <div class="state-body">
+        <div class="gauge" id="gauge" role="img" aria-label="supply composition">
+          <div class="gauge-bar">
+            <span class="g g-live" id="g-live"></span>
+            <span class="g g-snuff" id="g-snuff"></span>
+            <span class="g g-unclaimed" id="g-unclaimed"></span>
+          </div>
+          <div class="gauge-key">
+            <span><i class="k k-live"></i>live</span>
+            <span><i class="k k-snuff"></i>destroyed</span>
+            <span><i class="k k-unclaimed"></i>unclaimed</span>
+          </div>
+        </div>
+        <dl class="figures">
+          <div><dt>burned on solana</dt><dd id="fig-burned">—</dd></div>
+          <div><dt>sealed on zcash</dt><dd id="fig-sealed">—</dd></div>
+          <div class="hero-figure"><dt>live supply</dt><dd id="fig-supply">—</dd></div>
+          <div><dt>destroyed</dt><dd id="fig-snuffed">—</dd></div>
+          <div><dt>unclaimed burns</dt><dd id="fig-unclaimed">—</dd></div>
+          <div><dt>live seals</dt><dd id="fig-seals">—</dd></div>
+        </dl>
+        <div class="invariant" id="invariant">
+          <span class="inv-led"></span>
+          <code>sealed − destroyed = supply</code>
+          <code>sealed + unclaimed = burned</code>
+          <b id="inv-verdict">CHECKING</b>
+        </div>
+        <div class="rootbox">
+          <span class="rootbox-label">state root <em id="root-height"></em></span>
+          <code class="root" id="state-root" tabindex="0" title="click to copy">…</code>
+          <span class="rootbox-note" id="root-note">merkle over live seals, sorted by outpoint</span>
+        </div>
+        <div class="refused" id="refused-strip"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="ticker" id="ticker"><div class="ticker-track" id="ticker-track"></div></div>
+</section>
+
+<!-- ───────────────────────────────────────────── mechanism -->
+<section class="band" id="mechanism">
+  <div class="band-head">
+    <span class="band-index">01</span>
+    <h2>the mechanism</h2>
+    <p>Five moves. Two chains. No custodian anywhere in the path.</p>
+  </div>
+
+  <div class="pipeline" id="pipeline">
+    <div class="pipe-line"><span class="pipe-packet"></span></div>
+    <ol class="stages">
+      <li class="stage" data-stage="0">
+        <span class="stage-num">01</span>
+        <h3>burn</h3>
+        <p><code>burnChecked</code> destroys the tokens on Solana. In the same transaction a memo
+        names the recipient: a one-time key derived from your scan key. The burner chooses the
+        destination, inside the burn, before any minter sees it.</p>
+        <span class="stage-chain chain-sol">solana</span>
+      </li>
+      <li class="stage" data-stage="1">
+        <span class="stage-num">02</span>
+        <h3>reference</h3>
+        <p><code>burn_ref = H(WAX1/burn, signature)[0..16]</code>. Sixteen bytes stand in for a
+        64-byte signature. The burn is the only thing a seal is ever allowed to point at.</p>
+        <span class="stage-chain chain-both">both</span>
+      </li>
+      <li class="stage" data-stage="2">
+        <span class="stage-num">03</span>
+        <h3>anchor</h3>
+        <p>A transparent output pays that one-time key. That output <em>is</em> the seal — a
+        single-use seal in the original sense. Spend it and the seal moves; consensus will let
+        that happen exactly once, forever.</p>
+        <span class="stage-chain chain-zec">zcash</span>
+      </li>
+      <li class="stage" data-stage="3">
+        <span class="stage-num">04</span>
+        <h3>seal</h3>
+        <p>An unspendable output in the same transaction carries 37 bytes: magic, version,
+        opcode, burn_ref, slot, amount. No key, no signature, no owner — the transaction
+        already proves all three.</p>
+        <span class="stage-chain chain-zec">zcash</span>
+      </li>
+      <li class="stage" data-stage="4">
+        <span class="stage-num">05</span>
+        <h3>pass</h3>
+        <p>To send, spend the anchor and create new ones. <code>PASS</code> says only how the
+        amount divides — 13 to 21 bytes. Split, merge, or hand the whole thing over. The
+        opening travels to the recipient in a shielded Orchard memo.</p>
+        <span class="stage-chain chain-zec">zcash</span>
+      </li>
+    </ol>
+  </div>
+
+  <div class="claims">
+    <article><h4>no bridge</h4><p>Nothing is locked anywhere. The Solana side is a destruction, and destruction needs no custodian.</p></article>
+    <article><h4>no minter trust</h4><p>The minter key signs transactions, not rules. It can publish anything; six of the things it can publish are shown further down, all refused.</p></article>
+    <article><h4>no indexer race</h4><p>Uniqueness comes from the UTXO set, not from first-seen convention. Two indexers cannot disagree about who spent an output.</p></article>
+    <article><h4>no new consensus</h4><p>Transparent outputs, today, on mainnet. Nothing here waits for ZIP 226 or 227 — but everything here converts when they land.</p></article>
+  </div>
+</section>
+
+<!-- ───────────────────────────────────────────── anatomy -->
+<section class="band band-alt" id="anatomy">
+  <div class="band-head">
+    <span class="band-index">02</span>
+    <h2>anatomy of a record</h2>
+    <p>Every byte below is produced by the encoder in <code>core/codec.js</code>, in your browser,
+       right now. Hover a field to see which bytes carry it.</p>
+  </div>
+
+  <div class="anatomy">
+    <div class="anatomy-controls">
+      <div class="seg" id="op-select" role="tablist" aria-label="opcode"></div>
+      <label class="tweak">
+        <span>amount</span>
+        <input type="range" id="amount-slider" min="0" max="100" value="62" aria-label="amount">
+        <output id="amount-out">—</output>
+      </label>
+    </div>
+
+    <div class="anatomy-grid">
+      <div class="dump" id="dump" aria-label="hex dump"></div>
+      <div class="fields">
+        <div class="fields-head"><span>field</span><span>offset</span><span>bytes</span><span>value</span></div>
+        <div id="field-rows"></div>
+        <p class="field-doc" id="field-doc">Hover a field for what it is and why it is there.</p>
+      </div>
+    </div>
+
+    <div class="anatomy-foot">
+      <div class="sizebar" id="sizebar"></div>
+      <p class="anatomy-note" id="anatomy-note"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────────────────────────── rules -->
+<section class="band" id="rules">
+  <div class="band-head">
+    <span class="band-index">03</span>
+    <h2>the rule is the product</h2>
+    <p>Fourteen rules. Every rejection cites one. If two indexers ever disagree, the argument is
+       about a number, not about intent.</p>
+  </div>
+  <div class="rulegrid" id="rulegrid"></div>
+</section>
+
+<!-- ───────────────────────────────────────────── forgery -->
+<section class="band band-alt" id="forgery">
+  <div class="band-head">
+    <span class="band-index">04</span>
+    <h2>attack the minter key</h2>
+    <p>Assume the minter is hostile and holds a funded Zcash wallet. Everything it publishes is a
+       valid Zcash transaction and every one of them confirms. Press a button and watch consensus
+       accept it while the ledger refuses it.</p>
+  </div>
+
+  <div class="attack">
+    <div class="attack-buttons" id="attack-buttons"></div>
+    <div class="attack-console">
+      <div class="attack-log" id="attack-log">
+        <p class="al-idle">standing by — pick an attack</p>
+      </div>
+      <div class="attack-verdict" id="attack-verdict">
+        <div class="av-row"><span>zcash consensus</span><b id="av-consensus">—</b></div>
+        <div class="av-row"><span>wax indexer</span><b id="av-wax">—</b></div>
+        <div class="av-row"><span>live supply</span><b id="av-supply">—</b></div>
+      </div>
+    </div>
+  </div>
+  <p class="attack-note">
+    The supply figure at the top of the page is recomputed from scratch after every attack. It does
+    not move, because the record that would have moved it was never counted.
+  </p>
+</section>
+
+<!-- ───────────────────────────────────────────── difference -->
+<section class="band" id="diff">
+  <div class="band-head">
+    <span class="band-index">05</span>
+    <h2>what is different</h2>
+    <p>The observation that Zcash already accepts inscriptions is not ours, and it is a good one.
+       This is a redesign of what gets inscribed.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="diff">
+      <thead><tr><th></th><th>inscription-as-NFT</th><th>WAX</th></tr></thead>
+      <tbody>
+        <tr><th>unit</th><td data-label="inscription-as-NFT">one indivisible record per burn</td><td data-label="WAX">a divisible seal; split and merge in one transaction</td></tr>
+        <tr><th>double-spend</th><td data-label="inscription-as-NFT">indexer convention, first seen wins</td><td data-label="WAX">the UTXO set — consensus spends an anchor once</td></tr>
+        <tr><th>transfer</th><td data-label="inscription-as-NFT">undefined; the record sits where it landed</td><td data-label="WAX"><code>PASS</code>, m inputs to n outputs, ordered by the chain</td></tr>
+        <tr><th>ownership</th><td data-label="inscription-as-NFT">a reused transparent address, in public</td><td data-label="WAX">a one-time key per seal, unlinkable, found with a scan key</td></tr>
+        <tr><th>delivery</th><td data-label="inscription-as-NFT">none; read the chain and hope</td><td data-label="WAX">the opening travels in a 512-byte shielded Orchard memo</td></tr>
+        <tr><th>record size</th><td data-label="inscription-as-NFT">~200+ bytes of JSON in an ord envelope</td><td data-label="WAX">37 bytes to mint, 13 to move</td></tr>
+        <tr><th>sync</th><td data-label="inscription-as-NFT">rebuild everything from genesis</td><td data-label="WAX">checkpoint root plus a Merkle path per seal</td></tr>
+        <tr><th>failure modes</th><td data-label="inscription-as-NFT">described in prose</td><td data-label="WAX">fourteen numbered rules, cited on every rejection</td></tr>
+        <tr><th>reorgs</th><td data-label="inscription-as-NFT">ambiguous</td><td data-label="WAX">records apply at depth 10; below that they are held, not counted</td></tr>
+        <tr><th>ZSA path</th><td data-label="inscription-as-NFT">"each stamp converts"</td><td data-label="WAX">the state root at a named height <em>is</em> the issuance table</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ───────────────────────────────────────────── spec -->
+<section class="band band-alt" id="spec">
+  <div class="band-head">
+    <span class="band-index">06</span>
+    <h2>the specification, short version</h2>
+    <p>Long version in <code>SPEC.md</code>. This page imports the same modules a verifier does.</p>
+  </div>
+
+  <div class="speclayout">
+    <article class="speccard">
+      <h3>opcodes</h3>
+      <table class="ops">
+        <tr><td><code>0x01</code></td><td>SEAL</td><td>mint against a rooted Solana burn</td></tr>
+        <tr><td><code>0x02</code></td><td>PASS</td><td>move value, m → n</td></tr>
+        <tr><td><code>0x03</code></td><td>SNUFF</td><td>destroy every seal this transaction spends</td></tr>
+        <tr><td><code>0x04</code></td><td>ROOT</td><td>publish a checkpoint</td></tr>
+        <tr><td><code>0x05</code></td><td>PARAM</td><td>bind the ledger to one Solana mint</td></tr>
+      </table>
+      <p>There is no extension opcode. A new opcode changes what supply means, and that is a fork.</p>
+    </article>
+
+    <article class="speccard">
+      <h3>invariants</h3>
+      <ul class="inv-list">
+        <li><code>sealed − destroyed = supply</code></li>
+        <li><code>sealed + unclaimed = burned</code></li>
+        <li><code>supply ≤ burned</code>, always, at every height</li>
+        <li>one burn_ref maps to at most one seal, for the life of the ledger</li>
+        <li>a seal is spent at most once, enforced by the UTXO set</li>
+      </ul>
+      <p>The first two are checked live at the top of this page and recomputed after every attack.</p>
+    </article>
+
+    <article class="speccard">
+      <h3>what is private</h3>
+      <p><b>Private in v1:</b> which person holds which seal. Every anchor is a fresh one-time key
+        derived against your scan key, so there is no address to cluster and nothing to reuse. Your
+        wallet finds its own seals by scanning; nobody else can.</p>
+      <p><b>Public in v1:</b> amounts and the transfer graph. Saying otherwise would be a lie you
+        could check in an afternoon.</p>
+      <p><b>v2:</b> Pedersen commitments and range proofs make amounts confidential while keeping
+        supply auditable — the commitments have to sum to the burns.</p>
+    </article>
+
+    <article class="speccard">
+      <h3>when shielded assets ship</h3>
+      <p>ZIP 226 and 227 are drafts. When they land, conversion needs no vote and no snapshot
+        committee: fix a height, take the state root every verifier already computes, and issue
+        against it. The set of live seals at that height <em>is</em> the issuance table, and the
+        total is exactly the burns it cites.</p>
+      <p>Until then a seal is a live output on mainnet, which is a stronger claim than a ticket.</p>
+    </article>
+  </div>
+
+  <div class="honesty">
+    <h3>status, plainly</h3>
+    <p>
+      There is no mainnet deployment and this page does not pretend there is. The chains you see are
+      generated from a fixed seed in <code>core/sim.js</code>. What is real is everything the protocol
+      consists of: the encoder, the decoder, the fourteen rules, the indexer, the Merkle checkpoint
+      and the inclusion proofs. Run <code>npm run rebuild</code> and the terminal in this page and
+      compare the two state roots — same modules, same answer.
+    </p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-cols">
+    <div>
+      <h4>run it</h4>
+      <pre><code>npm run dev       # this page
+npm run rebuild   # replay both chains
+npm run rules     # the rule table
+npm run hexdump   # one of each opcode</code></pre>
+    </div>
+    <div>
+      <h4>terminal</h4>
+      <p>Press <kbd>`</kbd> anywhere for the console. <code>help</code> lists everything;
+         <code>man R6</code> explains a rule; <code>forge</code> runs an attack;
+         <code>prove</code> checks a seal against the checkpoint.</p>
+    </div>
+    <div>
+      <h4>credit</h4>
+      <p>Prior art: the Solana-burn-to-Zcash-inscription idea, which established that the
+         transparent chain accepts records today and that a burn needs no bridge. WAX changes what
+         the record is.</p>
+    </div>
+  </div>
+  <p class="foot-sig">WAX//1 · sealed assets on zcash · supply is arithmetic, not a promise</p>
+</footer>
+
+<!-- ───────────────────────────────────────────── terminal drawer -->
+<div class="drawer" id="drawer" data-open="false">
+  <button class="drawer-tab" id="drawer-tab" aria-expanded="false" aria-controls="drawer-body">
+    <span class="dt-dot"></span><span class="dt-label">wax console</span><span class="dt-key">`</span>
+  </button>
+  <div class="drawer-body" id="drawer-body">
+    <div class="term-out" id="term-out" role="log" aria-live="polite"></div>
+    <form class="term-line" id="term-form" autocomplete="off">
+      <span class="term-prompt">wax<i>&gt;</i></span>
+      <input class="term-input" id="term-input" spellcheck="false" autocapitalize="off"
+             autocomplete="off" aria-label="command" placeholder="help">
+      <span class="term-ghost" id="term-ghost"></span>
+    </form>
+  </div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
