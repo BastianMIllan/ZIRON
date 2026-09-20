@@ -118,13 +118,13 @@ mainnet burns today.
 and stands in for the primitives. The crypto sits behind one interface, so
 binding the real `orchard 0.15.5` crate touches that file and no other.
 
-**The largest open risk**, stated in full in [SPEC.md](SPEC.md) §11: the stock
-`orchard` builder deliberately shuffles spends and outputs independently so that
-action position reveals nothing. ASH wants the carrier's spend and its
-successor's output in the same action. That likely needs bundle construction
-below the stock `Builder`. If it turns out to be impossible, R10's core check —
-that the predecessor's nullifier appears in the transaction at all — still holds,
-and splits already lean on the public commitment instead.
+**The largest open risk is now closed** ([SPEC.md](SPEC.md) §11.1). The stock
+`orchard` builder shuffles spends and outputs independently, by design, so the
+caller cannot choose which output shares an action with which spend — which is
+exactly what ASH needs. But `BundleMetadata` reports where each one landed, and
+`build()` returns an *unproven* bundle, so you can retry the cheap half until
+the pairing is right and prove only once. Expected cost: two or three builds and
+one proof. Whole transfers keep their zero public trace.
 
 ## layout
 

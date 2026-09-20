@@ -269,19 +269,53 @@ cost RGB pays. It is worth saying out loud rather than discovering later.
 
 * Zebra/zcashd relay policy for a valued `OP_RETURN` output, the exact data
   limit, and the one-per-transaction rule, as deployed.
-* **Action pairing control.** The stock `orchard` builder shuffles spends and
-  outputs independently (`indexed_spends.shuffle(&mut rng)`, then zip) precisely
-  so that action position reveals nothing. ASH needs the carrier's spend and the
-  successor's output in the *same* action. This is the single largest
-  implementation risk: it likely requires building the bundle below the stock
-  `Builder`, or an upstream API for pinned pairing.
-  *Mitigation if it proves impossible:* R10's core check is that the
-  predecessor's nullifier appears in the transaction at all, which holds without
-  pairing control; the `rho` equality becomes an optimisation rather than a
-  requirement, and splits already rely on the public plan commitment.
+* ~~**Action pairing control.**~~ **RESOLVED — see §11.1.**
 * Ironwood note-plaintext lead byte and `rcm` derivation (ZIP 2005) when binding
   the real crypto.
 * Whether ZIP 302's 512-byte memo is unchanged for Ironwood.
+
+### 11.1 Action pairing: resolved
+
+This was the largest open risk, and it is closed. Read against
+`orchard 0.15.5`, `src/builder.rs`.
+
+**The problem.** ASH's primary successor is the output sharing an action with
+the carrier's spend. The builder has two paths:
+
+* **cross-address disabled** (the Orchard freeze path, ZIP 258): pairing is
+  intentional and preserved — *"Only complete pairs are shuffled"* (L1403),
+  `pairs.shuffle(&mut rng)` (L1449). But a plain output is rejected outright
+  (`BuildError::CrossAddressDisabled`), so you cannot pay another party at all.
+  Useless for transfers.
+* **cross-address enabled** (the normal Ironwood path): spends and outputs are
+  shuffled *independently* — `indexed_spends.shuffle(&mut rng);
+  indexed_outputs.shuffle(&mut rng);` (L1508-9) — then zipped. So the caller
+  cannot choose which output lands in which action.
+
+**The fix, using only the public API.** `BundleMetadata` exposes both
+`spend_action_index(n)` and `output_action_index(n)` (L797, L814), reporting
+where each requested spend and output landed *after* randomization. And
+`Builder::build` returns an **unproven** bundle — proving is a separate step. So:
+
+    loop {
+        let (bundle, meta) = builder.clone().build(&mut rng)?;      // cheap
+        if meta.spend_action_index(CARRIER)? == meta.output_action_index(SUCCESSOR)? {
+            break bundle;                                           // then prove, once
+        }
+    }
+
+Rejection sampling over the cheap half. With `k` actions the pairing matches
+with probability `1/k`, so the expected cost is `k` builds and exactly one
+proof. For an ordinary transfer `k` is 2–3.
+
+**Consequence.** Whole transfers keep their best property — no public trace of
+any kind — without needing a plan commitment on every transfer. Had this been
+impossible, every transfer would have needed the 38-byte `PASS` commitment that
+splits already carry, and ASH would leak a public marker per transfer. It does
+not.
+
+**Still to confirm:** that Ironwood's builder (the v6 path) shares this
+structure and these accessors, rather than only Orchard's.
 
 ## 12. Threat model
 
