@@ -36,6 +36,7 @@ dependencies = [
  "getrandom",
  "hex",
  "orchard",
+ "rand",
  "serde",
  "serde_json",
  "subtle",

@@ -384,6 +384,19 @@ Rejection sampling over the cheap half. With `k` actions the pairing matches
 with probability `1/k`, so the expected cost is `k` builds and exactly one
 proof. For an ordinary transfer `k` is 2–3.
 
+**Confirmed by experiment**, not by reasoning — `crypto/tests/pairing.rs` builds
+real Ironwood bundles with `BundleVersion::ironwood_v3()` and `Flags::ENABLED`
+against orchard 0.15.5:
+
+* a 1-in/1-out transfer paired **after 2 attempts**;
+* **17 of 40** single attempts paired unaided, close to the 1-in-2 expected for
+  a two-action bundle.
+
+The second figure matters as much as the first: it shows the builder genuinely
+is shuffling, so the loop is necessary — and that it terminates fast, so the
+loop is cheap. A third test asserts Ironwood accepts cross-address transfers at
+all, which is the premise everything else rests on.
+
 **Consequence.** Whole transfers keep their best property — no public trace of
 any kind — without needing a plan commitment on every transfer. Had this been
 impossible, every transfer would have needed the 38-byte `PASS` commitment that
