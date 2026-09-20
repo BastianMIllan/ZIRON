@@ -10,81 +10,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { webcrypto } from 'node:crypto';
 
 import { Ironwood, BINARY } from '../src/ironwood.js';
 import { Wallet } from '../src/wallet.js';
 import { rebuild, assetList, supplyOf, claimRoot } from '../src/indexer.js';
 import { encode, decode, OP } from '../src/envelope.js';
 import { hex, unhex, units } from '../src/util.js';
+import { RealChain as Chain, randomBytes as rand } from '../src/harness.js';
 import { H, TAG } from '../src/hash.js';
 
 const opts = { skip: existsSync(BINARY) ? false : 'cargo build --release --manifest-path ash/crypto/Cargo.toml' };
-
-const rand = (n) => { const b = new Uint8Array(n); webcrypto.getRandomValues(b); return b; };
-const randField = () => { const b = rand(32); b[31] &= 0x3f; return b; };
-
-/** A Zcash chain that carries real encrypted Ironwood notes. */
-class Chain {
-  constructor(iw) { this.iw = iw; this.txs = []; this.burns = new Map(); this.height = 3_520_000; }
-
-  /**
-   * `spends` are nullifiers being consumed. Output i is paired with spend i, so
-   * output 0's rho is spend 0's nullifier — the pinned pairing that
-   * crypto/tests/pairing.rs shows the real builder can reach by resampling.
-   */
-  async tx({ opReturn = null, spends = [], outputs = [], confirmations = 24 }) {
-    this.height += 1;
-    const txid = hex(rand(32));
-    const actions = [];
-    const n = Math.max(spends.length, outputs.length, 1);
-    for (let i = 0; i < n; i++) {
-      const nf = spends[i] ?? hex(randField());
-      const out = outputs[i];
-      let output = null;
-      if (out) {
-        const rho = await this.iw.rho(nf);
-        const rseed = await this.iw.rseed(rho);
-        const sealed = await this.iw.encrypt({
-          recipient: out.address, value: 5460n, rho, rseed, memo: hex(out.memo),
-        });
-        output = { cmx: sealed.cmx, epk: sealed.epk, ciphertext: sealed.ciphertext };
-        out.cmx = sealed.cmx;
-      }
-      actions.push({ nullifier: nf, output });
-    }
-    const tx = {
-      txid, height: this.height, confirmations, opReturn, actions,
-      nullifiers: actions.map((a) => a.nullifier),
-      outputs: actions.filter((a) => a.output).map((a) => ({ cmx: a.output.cmx })),
-      outputCmx: actions.filter((a) => a.output).map((a) => a.output.cmx),
-      index: this.txs.length,
-    };
-    this.txs.push(tx);
-    return tx;
-  }
-
-  async burn({ mint, amount, decimals = 6 }) {
-    const sig = rand(64);
-    const burnRef = hex((await H(TAG.BURN, sig)).slice(0, 16));
-    const b = {
-      burnRef, signature: hex(sig), slot: 449_000_000 + this.burns.size,
-      mint, amount, decimals, ok: true, finalized: true,
-    };
-    this.burns.set(burnRef, b);
-    return b;
-  }
-
-  zcash() { return { tx: async (id) => this.txs.find((t) => t.txid === id) ?? null }; }
-  solana() { return { burn: async (r) => this.burns.get(r) ?? null }; }
-  records() {
-    return this.txs.filter((t) => t.opReturn).map((t) => ({
-      txid: t.txid, height: t.height, index: t.index,
-      confirmations: t.confirmations, opReturn: t.opReturn, outputCmx: t.outputCmx,
-    }));
-  }
-  ledger() { return rebuild(this.records(), { solana: this.solana() }); }
-}
 
 test('the full lifecycle, on real Ironwood cryptography', opts, async (t) => {
   const iw = await Ironwood.start();

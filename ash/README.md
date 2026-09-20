@@ -103,8 +103,14 @@ is better said out loud than discovered later.
 | Solana | reads live mainnet burns |
 | **not yet** | v6 transaction assembly and broadcast — needs a node |
 
-The full lifecycle runs end to end on real cryptography: launch an asset, burn,
-claim, scan, verify, send, split, and two attacks refused — `npm run lifecycle`.
+```bash
+npm run build:crypto   # once — builds the Ironwood sidecar
+npm run lifecycle      # the whole product, narrated, on real cryptography
+```
+
+Launch an asset, burn, claim, scan, verify, send (no public trace), split (one
+38-byte commitment), and two attacks refused — then the public accounting, which
+shows issuance exactly and holders not at all.
 
 ## run it
 
