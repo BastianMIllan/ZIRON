@@ -17,7 +17,7 @@ export const RULES = {
   R2: {
     code: 'R2', name: 'OPCODE', rail: 'both',
     short: 'undefined opcode or memo kind',
-    why: 'Three public opcodes and one memo kind exist. There is no reserved extension space, because a new opcode changes what supply means, and that is a fork rather than an upgrade.',
+    why: 'Four public opcodes and one memo kind exist. There is no reserved extension space, because a new opcode changes what supply means, and that is a fork rather than an upgrade.',
   },
   R3: {
     code: 'R3', name: 'SHAPE', rail: 'both',

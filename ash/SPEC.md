@@ -117,16 +117,40 @@ fork and should look like one.
 
 ## 5. The private rail: the carrier memo
 
+    lead = 0xFF                                                        = 1 B
     magic[4] ‖ version ‖ kind ‖ asset_id[8] ‖ amount[8] ‖ has_prev     = 23 B
     if has_prev: prev_txid[32] ‖ fvk_prev[96]                          = 128 B
     plan_n
-    plan[i]: cmx[32] ‖ amount[8]                                       = 40 B each
+    plan[i]: beneficiary[32] ‖ amount[8]                               = 40 B each
 
-A freshly minted carrier is 64 bytes; a transferred one is `152 + 40n`. The
+A freshly minted carrier is 65 bytes; a transferred one is `153 + 40n`. The
 512-byte memo therefore allows **n ≤ 8** outputs per transfer, which is the
 declared maximum. Everything after the payload must be zero: a memo is a
 fixed-size field, so trailing bytes would be a second undeclared meaning for the
 same note.
+
+**The lead byte is not decoration.** [ZIP 302](https://zips.z.cash/zip-0302):
+*"If the first byte (byte 0) has a value of `0xF4` or smaller, then the reader
+MUST … decode it as a UTF-8 string."* A payload beginning with `"ASH1"` (`0x41`)
+would therefore be rendered as text by every conforming wallet. `0xFF` is the
+value ZIP 302 reserves for arbitrary binary.
+
+**Beneficiaries, not note commitments.** A plan entry names
+`H(ASH1/bene, recipient_address)`, not the recipient's `cmx`. It has to: a memo
+is fixed when its output is added to the bundle, while `cmx` depends on `rseed`,
+which the builder draws inside `build()`. A plan keyed by `cmx` would have to
+name a value that does not exist yet.
+
+The public rail does not have this problem — `CLAIM` names a `cmx` quite happily,
+because a transparent output is assembled *after* the shielded bundle is built,
+by which time the commitment is known. The asymmetry is worth remembering:
+**memos are written before build, `OP_RETURN`s after it.**
+
+A verifier therefore checks only its *own* entry against the plan. The other
+beneficiaries cannot be checked against the chain, because recipients are not
+public — and nothing is lost by it: conservation caps the total, and the public
+plan commitment makes the division single-valued. A sender who allots value to an
+address nobody holds has destroyed their own.
 
 `fvk_prev` is the trick. Handing over a spent note's full viewing key lets the
 next holder decrypt that one note, read its memo, and recompute its nullifier.
@@ -157,7 +181,7 @@ Ironwood transaction.
 
 Spend the carrier into several outputs, and publish
 
-    plan_hash = H(ASH1/plan, nullifier_spent ‖ n ‖ (cmx_i ‖ amount_i) * n)
+    plan_hash = H(ASH1/plan, nullifier_spent ‖ n ‖ (beneficiary_i ‖ amount_i) * n)
 
 in a `PASS` record. This is required, and it is the subtlest rule in the
 protocol. Each recipient reads a *different* encrypted memo, so a dishonest
@@ -220,15 +244,15 @@ Given a note you decrypted with your own incoming viewing key, in transaction
 `T_k`:
 
 1. Decode the memo. *(from the sender, encrypted to you)*
-2. Check your `cmx` is in `plan` at the amount claimed → R12. *(derived)*
-3. Check every `cmx` in `plan` is an Ironwood output of `T_k` → R12. *(chain)*
-4. If `has_prev = 0`: this is a root.
+2. Check `H(ASH1/bene, your address)` is in `plan` at the amount claimed → R12.
+   *(derived from your own key)*
+3. If `has_prev = 0`: this is a root.
    a. `T_k` must carry a `CLAIM` naming your `cmx` → R7. *(chain)*
    b. Resolve `burn_ref` on Solana → R4, R13. *(chain)*
    c. Check `Σ plan = burn.amount × rate` → R6. *(chain + genesis)*
    d. Check no earlier CLAIM cites this burn → R5. *(public ledger)*
    e. Done.
-5. Otherwise, fetch `T_{k-1}` *(chain)* and:
+4. Otherwise, fetch `T_{k-1}` *(chain)* and:
    a. Derive `ivk` from `fvk_prev`; it must decrypt a carrier there → R9.
    b. Check `Σ plan = amount_{k-1}` → R11.
    c. Recompute `nf_{k-1}`; it must appear in `T_k`'s nullifiers → R10.
@@ -279,7 +303,12 @@ cost RGB pays. It is worth saying out loud rather than discovering later.
   the question of whether a *valued* `OP_RETURN` relays never arises.
 * ~~**Action pairing control.**~~ **RESOLVED — see §11.1.**
 * Ironwood note-plaintext lead byte and `rcm` derivation (ZIP 2005) when binding
-  the real crypto.
+  the real crypto. (Distinct from the *memo* lead byte in §5, which is ZIP 302
+  and is settled.)
+* Whether `MAX_OUTPUTS = 8` is reachable in practice: pairing by rejection
+  sampling costs `k` builds for `k` actions, which is cheap for the 1-in/2-out
+  case and progressively worse for a wide split. A wide split may want a builder
+  patch rather than resampling.
 * Whether ZIP 302's 512-byte memo is unchanged for Ironwood.
 
 ### 11.1 Action pairing: resolved

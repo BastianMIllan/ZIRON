@@ -164,7 +164,7 @@ const full = (b4.amount * BigInt(asset.rateNum)) / BigInt(asset.rateDen);
 const forged = await c.split(hex(claim4.cmx), [
   { to: bob, amount: full },
   { to: carol, amount: full },
-], { forgePlanFor: (i, plan) => plan.map((p, k) => ({ cmx: p.cmx, amount: k === i ? full : 0n })), commitPlanIndex: 0 });
+], { forgePlanFor: (i, plan) => plan.map((p, k) => ({ bene: p.bene, amount: k === i ? full : 0n })), commitPlanIndex: 0 });
 
 // Two verdicts matter, because two different parties check two different
 // things. The public ledger sees the CLAIM; it cannot see a shielded amount.

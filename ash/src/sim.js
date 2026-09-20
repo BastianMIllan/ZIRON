@@ -16,11 +16,12 @@
 
 import { H, TAG, burnRef as computeBurnRef, assetId as computeAssetId } from './hash.js';
 import { encode, OP } from './envelope.js';
-import { encodeCarrier, padMemo, decodeCarrier } from './memo.js';
+import { encodeCarrier, padMemo, decodeCarrier, beneficiary } from './memo.js';
 import { planHash } from './verify.js';
 import { cat, hex, unhex, le, b58, ascii } from './util.js';
 
 const STAND_IN = {
+  ADDR: 'ASH1/sim/addr',
   IVK: 'ASH1/sim/ivk',
   NK: 'ASH1/sim/nk',
   CMX: 'ASH1/sim/cmx',
@@ -40,6 +41,8 @@ function mulberry32(a) {
 
 export const SimCrypto = {
   async ivk(fvk) { return (await H(STAND_IN.IVK, fvk)).slice(0, 32); },
+  /** the recipient's diversified address. Real: d || pk_d, 43 bytes. */
+  async address(fvk) { return (await H(STAND_IN.ADDR, fvk)).slice(0, 32); },
   async nk(fvk) { return (await H(STAND_IN.NK, fvk)).slice(0, 32); },
 
   /** note commitment. Binds recipient, value and rho — never the memo, which
@@ -67,7 +70,7 @@ export const SimCrypto = {
       // The returned object must itself be a valid note: the verifier hands it
       // straight back to nullifier(), and a missing field there would hash to
       // garbage rather than fail loudly.
-      return { ...note, cmx: await this.cmx(note), memo: o.memo, note };
+      return { ...note, cmx: await this.cmx(note), memo: o.memo, address: await this.address(fvk), note };
     }
     return null;
   },
@@ -100,6 +103,10 @@ export class SimChain {
     this.wallets.push(w);
     return w;
   }
+
+  /** a wallet's receiving address, and the plan key derived from it */
+  async addressOf(w) { return SimCrypto.address(w.fvk); }
+  async beneOf(w) { return beneficiary(await SimCrypto.address(w.fvk)); }
 
   /** a Solana burn of the registered mint */
   async burn(amount, { ok = true, finalized = true, mint } = {}) {
@@ -206,7 +213,7 @@ export class SimChain {
 
     const memo = padMemo(encodeCarrier({
       assetId: unhex(this.asset.assetId), amount, prev: null,
-      plan: [{ cmx, amount }],
+      plan: [{ bene: await this.beneOf(owner), amount }],
     }));
     tx.actions[0].output.memo = memo;
 
@@ -233,7 +240,7 @@ export class SimChain {
     const memo = padMemo(encodeCarrier({
       assetId: unhex(this.asset.assetId), amount,
       prev: { txid: unhex(held.txid), fvk: held.fvk },
-      plan: [{ cmx: out.cmx, amount }],
+      plan: [{ bene: await this.beneOf(to), amount }],
     }));
     tx.actions[0].output.memo = memo;
     this.notes.get(hex(out.cmx)).amount = amount;
@@ -256,7 +263,10 @@ export class SimChain {
     const tx = await this.tx({ spends: [fromCmxHex], outputs: outs, label });
     const nf = tx.actions[0].nullifier;
 
-    const plan = outs.map((o, i) => ({ cmx: o.cmx, amount: parts[i].amount }));
+    const plan = [];
+    for (let i = 0; i < parts.length; i++) {
+      plan.push({ bene: await this.beneOf(parts[i].to), amount: parts[i].amount });
+    }
     for (let i = 0; i < outs.length; i++) {
       const shown = forgePlanFor?.(i, plan) ?? plan;
       tx.actions[i].output.memo = padMemo(encodeCarrier({

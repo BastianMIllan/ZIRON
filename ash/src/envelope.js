@@ -127,7 +127,7 @@ const bad = (rule, detail) => ({ ok: false, rule, detail });
 export const FIELD_DOC = {
   magic: 'Protocol tag. Four bytes, so a scanner can reject a foreign OP_RETURN without parsing it.',
   version: 'Rule-set version. An indexer that meets a version it does not know must ignore the record, never guess.',
-  opcode: 'Which record this is. Three exist. There is no extension opcode, because a new one changes what supply means.',
+  opcode: 'Which record this is. Four exist. There is no extension opcode, because a new one changes what supply means.',
   mint: 'The Solana mint this asset is bound to. Another mint is another asset, not a bigger one.',
   decimals: 'Decimals of the Solana mint, copied so a verifier never has to trust a token list.',
   rate_num: 'Issuance rate numerator: asset units minted per burned base unit.',

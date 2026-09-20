@@ -11,7 +11,7 @@ import { SimChain, SimCrypto } from '../src/sim.js';
 import { rebuild, claimRoot, prove, verifyProof, supplyOf } from '../src/indexer.js';
 import { verifyLineage, planHash } from '../src/verify.js';
 import { encode, decode, OP, MAX_OP_RETURN_DATA } from '../src/envelope.js';
-import { encodeCarrier, decodeCarrier, padMemo, MEMO_BYTES, MAX_OUTPUTS } from '../src/memo.js';
+import { encodeCarrier, decodeCarrier, padMemo, beneficiary, MEMO_BYTES, MAX_OUTPUTS, LEAD } from '../src/memo.js';
 import { RULE_LIST } from '../src/rules.js';
 import { hex, unhex, le } from '../src/util.js';
 import { H, TAG } from '../src/hash.js';
@@ -70,20 +70,29 @@ test('public records round-trip and reject trailing bytes', () => {
 });
 
 test('a carrier memo fits 512 bytes at the maximum split width', () => {
-  const plan = Array.from({ length: MAX_OUTPUTS }, () => ({ cmx: new Uint8Array(32), amount: 1n }));
+  const plan = Array.from({ length: MAX_OUTPUTS }, () => ({ bene: new Uint8Array(32), amount: 1n }));
   const body = encodeCarrier({
     assetId: new Uint8Array(8), amount: 1n,
     prev: { txid: new Uint8Array(32), fvk: new Uint8Array(96) }, plan,
   });
   assert.ok(body.length <= MEMO_BYTES, `${body.length} bytes`);
-  assert.equal(body.length, 152 + 40 * MAX_OUTPUTS);
+  assert.equal(body.length, 153 + 40 * MAX_OUTPUTS);
   const d = decodeCarrier(padMemo(body));
   assert.equal(d.ok, true);
   assert.equal(d.plan.length, MAX_OUTPUTS);
 });
 
+test('a carrier memo is ZIP 302 binary, not text', () => {
+  const body = encodeCarrier({ assetId: new Uint8Array(8), amount: 1n, prev: null, plan: [{ bene: new Uint8Array(32), amount: 1n }] });
+  assert.equal(body[0], LEAD);
+  assert.equal(LEAD, 0xff, 'anything 0xF4 or below is decoded as UTF-8 by every wallet');
+  const text = padMemo(body);
+  text[0] = 0x41;                                   // as if it began with "ASH1"
+  assert.equal(decodeCarrier(text).rule, 'R1');
+});
+
 test('a memo with non-zero padding is refused', () => {
-  const body = encodeCarrier({ assetId: new Uint8Array(8), amount: 5n, prev: null, plan: [{ cmx: new Uint8Array(32), amount: 5n }] });
+  const body = encodeCarrier({ assetId: new Uint8Array(8), amount: 5n, prev: null, plan: [{ bene: new Uint8Array(32), amount: 5n }] });
   const memo = padMemo(body);
   memo[memo.length - 1] = 0x01;
   assert.equal(decodeCarrier(memo).rule, 'R3');
@@ -278,7 +287,7 @@ test('R10 — a predecessor that was never actually spent', async () => {
   evesTx.actions[0].output.memo = padMemo(encodeCarrier({
     assetId: unhex(c.asset.assetId), amount,
     prev: { txid: unhex(alicesNote.txid), fvk: alicesNote.fvk },
-    plan: [{ cmx: evesCmx, amount }],
+    plan: [{ bene: await c.beneOf(eve), amount }],
   }));
 
   const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
@@ -302,13 +311,13 @@ test('R11 — a split that pays out more than it consumed', async () => {
 });
 
 test('R12 — a carrier that is not in the plan its predecessor declared', async () => {
-  const { c, alice, bob, cmx, amount } = await world();
+  const { c, alice, bob, eve, cmx, amount } = await world();
   const { tx } = await c.pass(hex(cmx), bob);
   const note = await held(c, bob, tx.txid);
   const m = decodeCarrier(note.memo);
   const forged = encodeCarrier({
     assetId: m.assetId, amount: m.amount, prev: m.prev,
-    plan: [{ cmx: new Uint8Array(32).fill(4), amount: m.amount }],   // someone else's note
+    plan: [{ bene: await c.beneOf(eve), amount: m.amount }],   // allotted to someone else
   });
   const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
   const r = await verifyLineage({ ...note, memo: padMemo(forged) }, tx.txid, deps(c, ledger));
@@ -357,7 +366,7 @@ test('R15 — an equivocating splitter can only satisfy one recipient', async ()
   const { c, bob, eve, cmx, amount } = await world();
   const dave = c.wallet('dave');
 
-  const forge = (i, plan) => plan.map((p, k) => ({ cmx: p.cmx, amount: k === i ? amount : 0n }));
+  const forge = (i, plan) => plan.map((p, k) => ({ bene: p.bene, amount: k === i ? amount : 0n }));
   const { tx } = await c.split(hex(cmx), [
     { to: bob, amount },
     { to: dave, amount },
@@ -376,7 +385,7 @@ test('R15 — an equivocating splitter can only satisfy one recipient', async ()
 });
 
 test('the plan commitment is a function of the spend, so it cannot be replayed', async () => {
-  const plan = [{ cmx: new Uint8Array(32).fill(1), amount: 5n }];
+  const plan = [{ bene: new Uint8Array(32).fill(1), amount: 5n }];
   const a = await planHash(new Uint8Array(32).fill(0xaa), plan);
   const b = await planHash(new Uint8Array(32).fill(0xbb), plan);
   assert.notEqual(hex(a), hex(b));

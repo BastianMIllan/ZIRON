@@ -11,7 +11,7 @@
 // public chain data or something the sender handed you inside an encrypted
 // memo. There is no server in this file.
 
-import { decodeCarrier } from './memo.js';
+import { decodeCarrier, beneficiary } from './memo.js';
 import { decode as decodeEnvelope, OP } from './envelope.js';
 import { H, TAG } from './hash.js';
 import { cat, hex, le, unhex } from './util.js';
@@ -21,18 +21,18 @@ export const MAX_HOPS = 4096;
 /**
  * Commitment a splitter must publish so that one carrier cannot be divided two
  * different ways for two different recipients.
- *   H(ASH1/plan, nullifier_spent || n || (cmx_i || amount_i) * n)
+ *   H(ASH1/plan, nullifier_spent || n || (bene_i || amount_i) * n)
  */
 export async function planHash(spentNullifier, plan) {
   const parts = [spentNullifier, new Uint8Array([plan.length])];
-  for (const p of plan) parts.push(p.cmx, le(p.amount, 8));
+  for (const p of plan) parts.push(p.bene, le(p.amount, 8));
   return H(TAG.PLAN, cat(...parts));
 }
 
 const fail = (rule, detail, hops) => ({ ok: false, rule, detail, hops });
 
 /**
- * @param note   { cmx: Uint8Array, memo: Uint8Array, rho: Uint8Array }  your note, already decrypted
+ * @param note   { cmx, memo, rho, address }  your note, already decrypted
  * @param txid   the Zcash transaction that created it
  * @param deps   { zcash, solana, crypto, ledger? }
  *
@@ -46,7 +46,7 @@ export async function verifyLineage(note, txid, deps) {
   const { zcash, solana, crypto } = deps;
   const hops = [];
 
-  let current = { cmx: note.cmx, memo: note.memo, rho: note.rho };
+  let current = { cmx: note.cmx, memo: note.memo, rho: note.rho, address: note.address };
   let currentTxid = txid;
   let assetId = null;
 
@@ -62,21 +62,21 @@ export async function verifyLineage(note, txid, deps) {
     const tx = await zcash.tx(currentTxid);
     if (!tx) return fail('R9', `hop ${depth}: transaction ${currentTxid.slice(0, 12)}… not found`, hops);
 
-    // R12 — this note must appear in the plan its predecessor declared,
-    // at the amount it claims to be worth.
-    const mine = m.plan.find((p) => hex(p.cmx) === hex(current.cmx));
-    if (!mine) return fail('R12', `hop ${depth}: this note is not in the declared plan`, hops);
+    // R12 — this note's beneficiary must appear in the plan its predecessor
+    // declared, at the amount it claims to be worth. `bene` rather than `cmx`
+    // because a memo is fixed before the bundle is built (see memo.js).
+    const myBene = hex(await beneficiary(current.address));
+    const mine = m.plan.find((p) => hex(p.bene) === myBene);
+    if (!mine) return fail('R12', `hop ${depth}: this recipient is not in the declared plan`, hops);
     if (mine.amount !== m.amount) {
-      return fail('R12', `hop ${depth}: plan says ${mine.amount}, memo says ${m.amount}`, hops);
+      return fail('R12', `hop ${depth}: plan allots ${mine.amount}, memo claims ${m.amount}`, hops);
     }
 
-    // Every carrier in the plan must be an output of this transaction.
-    const outs = new Set((tx.outputs ?? []).map((o) => o.cmx));
-    for (const p of m.plan) {
-      if (!outs.has(hex(p.cmx))) {
-        return fail('R12', `hop ${depth}: plan names ${hex(p.cmx).slice(0, 12)}…, not an output of this transaction`, hops);
-      }
-    }
+    // The other beneficiaries are deliberately NOT checked against the chain.
+    // They cannot be: a plan names recipients, and recipients are not public.
+    // Nothing is lost — conservation below caps the total, and the public plan
+    // commitment makes the division single-valued. A sender who allots value to
+    // an address nobody holds has only destroyed their own.
 
     const hop = {
       depth, txid: currentTxid, height: tx.height,
@@ -175,7 +175,7 @@ export async function verifyLineage(note, txid, deps) {
 
     hops.push({ ...hop, kind: isPrimary ? 'primary' : 'sibling', nullifier: nfHex, prevTxid: hex(m.prev.txid) });
 
-    current = { cmx: prevNote.cmx, memo: prevNote.memo, rho: prevNote.rho };
+    current = { cmx: prevNote.cmx, memo: prevNote.memo, rho: prevNote.rho, address: prevNote.address };
     currentTxid = hex(m.prev.txid);
   }
 
