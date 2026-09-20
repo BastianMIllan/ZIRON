@@ -406,6 +406,26 @@ not.
 **Still to confirm:** that Ironwood's builder (the v6 path) shares this
 structure and these accessors, rather than only Orchard's.
 
+## 11.2 Cost of a transfer, measured
+
+`crypto/tests/bundle.rs` builds a real Ironwood transfer, proves it against the
+NU6.3 circuit, signs it and finalizes it. On an ordinary laptop:
+
+| step | cost |
+|---|---|
+| `ProvingKey::build(PostNu6_3)` | **1,486 ms**, once — a wallet builds it at startup, not per transfer |
+| build with pinned pairing | **23 ms**, 1 attempt |
+| `create_proof` | **708 ms** |
+| prepare, sign, finalize | **<1 ms** |
+| **per transfer** | **≈731 ms** |
+
+The proof verifies against the NU6.3 verifying key, and a bundle whose real
+spend is unsigned refuses to finalize — authorisation is the chain's rule, not
+one of ours, which is exactly why ASH does not restate it.
+
+Remaining before broadcast: assembling the v6 transaction around this bundle
+with its transparent `OP_RETURN`, and a node to send it to.
+
 ## 12. Threat model
 
 | attack | stopped by |
