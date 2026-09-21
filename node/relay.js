@@ -49,6 +49,14 @@ export class PublishedLog {
     return (await this.all()).find((r) => r.kind === 'genesis' && r.mint === mint) ?? null;
   }
 
+  /** Drop a record whose transaction never made it onto the chain. */
+  async forget(txid) {
+    const rows = (await this.all()).filter((r) => r.txid !== txid);
+    await mkdir(dirname(this.path), { recursive: true }).catch(() => {});
+    await writeFile(this.path, JSON.stringify(rows, null, 2)).catch(() => {});
+    return rows;
+  }
+
   async add(txid, kind, extra = {}) {
     const rows = await this.all();
     if (rows.some((r) => r.txid === txid)) return rows;
@@ -245,7 +253,18 @@ export class ClaimRelay {
       // asset with its own supply, which is exactly the contested-registration
       // case the protocol allows but nobody asking to register once wants. A
       // client retrying after a timeout must get the first one back.
-      const already = await this.published?.genesisFor(String(mint).trim());
+      let already = await this.published?.genesisFor(String(mint).trim());
+
+      // A recorded registration whose transaction is not on the chain is not a
+      // registration. That can happen when a node reports having a submission
+      // it actually dropped, and it must not lock the mint out of ever being
+      // registered. Verify before honouring it, and republish if it is gone.
+      if (already && !(await this.zcash.has(already.txid))) {
+        console.log(`[relay] recorded genesis ${already.txid.slice(0, 12)}… is not on chain; republishing`);
+        await this.published?.forget(already.txid);
+        already = null;
+      }
+
       if (already) {
         return {
           ok: true, already: true, txid: already.txid,

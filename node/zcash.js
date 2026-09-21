@@ -149,9 +149,12 @@ export class ZcashNode {
       // after a timeout will always hit one of them: our signatures are
       // deterministic, so rebuilding produces the identical transaction and
       // the identical txid. Treating that as failure reports a successful
-      // broadcast as a broken relay, and leaves our coin pointer stale.
+      // broadcast as a broken relay. But "dropped because it is already queued
+      // for download" is the node saying it threw the submission away, not
+      // that it kept it, so the claim is checked against the chain first.
       if (/already in (block chain|mempool)|already queued|already known|duplicate|txn-already|-27/i.test(e.message)) {
-        return { txid: null, already: true, detail: e.message };
+        if (await this.has(txid)) return { txid, already: true, detail: e.message };
+        throw new ZcashRpcError(`the node did not keep this transaction: ${e.message}`);
       }
       throw e;
     }
