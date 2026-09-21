@@ -252,6 +252,11 @@ async function run() {
   console.log(`\n  asset_id ${assetId}\n`);
 
   // ── the coin's own page ───────────────────────────────────────────
+  //
+  // Marked before the navigation, not after. A shot that ends on the arrival
+  // mark has already crossed the page change and shows the wrong screen for
+  // its last second and a half.
+  await mark(page, 'leaving');
   await page.goto(`${PAD}/token.html?id=${assetId}&demo=1`, { waitUntil: 'networkidle' });
   await sleep(HOLD.settle);
   await mark(page, 'coin-page', '.tk-head, h1');
