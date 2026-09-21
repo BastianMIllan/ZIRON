@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { ClaimRelay, RelayError } from './relay.js';
+import { dataPath, dataDir } from './data.js';
 
 const ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 const INDEXER = fileURLToPath(new URL('./index-chain.mjs', import.meta.url));
@@ -50,7 +51,10 @@ const RPC_MAX_BODY = 16 * 1024;
 // rather than pretending to publish.
 const RELAY = (() => {
   try {
-    return ClaimRelay.fromEnv(process.env, { storePath: fileURLToPath(new URL('../.ziron/relay-utxo.json', import.meta.url)) });
+    return ClaimRelay.fromEnv(process.env, {
+      storePath: dataPath('relay-utxo.json'),
+      publishedPath: dataPath('published.json'),
+    });
   } catch (e) {
     console.log('[relay] disabled: ' + e.message);
     return null;

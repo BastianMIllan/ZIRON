@@ -9,10 +9,11 @@
 // anything is launched there is nothing to show, and showing something anyway
 // is how a launchpad starts lying.
 
-import { writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir, readFile } from 'node:fs/promises';
+import { readJson, writeJson, dataDir } from './data.js';
 import { fileURLToPath } from 'node:url';
 
-import { ZcashRpc, scanRange, buildRegistry } from '../ash/src/scan.js';
+import { ZcashRpc, scanRange, buildRegistry, recordsInBlock } from '../ash/src/scan.js';
 import { assetList, supplyOf, claimRoot, ZCASH_DEPTH } from '../ash/src/indexer.js';
 import { SolanaRpc, createBurnSource, MAINNET as SOLANA_MAINNET } from '../ash/src/solana.js';
 import { decode, OP } from '../ash/src/envelope.js';
@@ -115,13 +116,62 @@ async function main() {
   if (from > to) throw new Error(`--from ${from} is above --to ${to}`);
   console.log(`  scanning     ${from.toLocaleString('en-US')} … ${to.toLocaleString('en-US')}  ${dim(`(${to - from + 1} blocks, depth ${ZCASH_DEPTH})`)}`);
 
+  // Records this deployment published. Fetching them costs one call each, and
+  // a rate-limited node makes a blind block scan cost one call per block --
+  // twelve minutes to find something whose exact location we wrote down. They
+  // are still read back off the chain and parsed like any other record; this
+  // only saves the search.
+  const known = [];
+  try {
+    // Records this deployment published, kept on the mounted volume so that a
+    // redeploy does not lose track of every asset ever launched. ZIRON_PUBLISHED
+    // seeds anything published before the volume existed.
+    let rows = (await readJson('published.json', [])) ?? [];
+    for (const t of String(process.env.ZIRON_PUBLISHED ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+      if (/^[0-9a-f]{64}$/i.test(t) && !rows.some((r) => r.txid === t)) rows.push({ txid: t.toLowerCase(), kind: null });
+    }
+    if (rows.length) console.log(`  published    ${rows.length} record${rows.length === 1 ? '' : 's'} from this deployment`);
+    for (const row of rows) {
+      try {
+        const tx = await rpc.call('getrawtransaction', [row.txid, 1]);
+        const mined = tx?.in_active_chain === true || (tx?.confirmations ?? 0) >= 1;
+        if (!mined) { console.log(dim(`    ${row.txid.slice(0, 12)}… not mined yet`)); continue; }
+        const height = tip - (tx.confirmations ?? 1) + 1;
+        const found = recordsInBlock({ height, confirmations: tx.confirmations ?? 1, tx: [tx] });
+        for (const r of found) { r.txid = row.txid; known.push(r); }
+        console.log(`  ${gold('record')} ${row.txid.slice(0, 12)}… at ${height.toLocaleString('en-US')} (${tx.confirmations} conf)`);
+      } catch (e) {
+        console.log(red(`    ${row.txid.slice(0, 12)}…: ${e.message}`));
+      }
+    }
+  } catch { /* nothing published from here */ }
+
   const { records, stats } = await scanRange(rpc, {
     from, to,
     onProgress: ({ height, found }) => {
       if (found) console.log(`  ${gold('record')} at ${height.toLocaleString('en-US')} ×${found}`);
     },
   });
-  console.log(`  read         ${stats.blocksRead} blocks, ${stats.recordsFound} candidate records`);
+  // Every record this deployment has ever seen, not just the ones in this
+  // window. A scan covers a fixed range near the tip; without remembering, an
+  // asset registered an hour ago falls out of view and the pad forgets a launch
+  // that is permanently on chain. The ledger is still a pure function of these
+  // records — we are keeping the inputs, not the conclusions.
+  const remembered = (await readJson('records.json', [])) ?? [];
+  const byTxid = new Map(remembered.map((r) => [r.txid, r]));
+  for (const r of [...known, ...records]) byTxid.set(r.txid, r);
+
+  const all = [...byTxid.values()]
+    .filter((r) => r && r.txid && r.opReturn)
+    .map((r) => ({ ...r, opReturn: r.opReturn instanceof Uint8Array ? r.opReturn : Uint8Array.from(Object.values(r.opReturn)) }))
+    .sort((a, b) => (a.height - b.height) || ((a.index ?? 0) - (b.index ?? 0)));
+
+  if (all.length !== remembered.length) {
+    await writeJson('records.json', all.map((r) => ({ ...r, opReturn: Array.from(r.opReturn) })));
+    console.log(`  remembered   ${all.length} record${all.length === 1 ? '' : 's'} total (${all.length - remembered.length} new)`);
+  }
+
+  console.log(`  read         ${stats.blocksRead} blocks, ${stats.recordsFound + known.length} candidate records`);
   if (stats.warning) console.log(red('  ' + stats.warning));
   for (const e of stats.errors) console.log(dim('    ! ' + e));
 
@@ -133,7 +183,7 @@ async function main() {
   // CLAIM is refused at R4 and issued supply is permanently zero.
   const solana = new SolanaRpc(solanaUrl, { minIntervalMs: Number(conf('--solana-pace', 'SOLANA_PACE', '220')) });
   const burnLimit = Number(conf('--burn-limit', 'BURN_LIMIT', '1000'));
-  const mints = genesisMints(records);
+  const mints = genesisMints(all);
   const index = new Map();
   const burnStats = { mints: mints.size, fetched: 0, burns: 0, failed: 0, errors: [], byMint: {} };
 
@@ -166,7 +216,7 @@ async function main() {
   }
 
   const burns = { burn: async (ref) => index.get(ref) ?? null };
-  const state = await buildRegistry({ records, solana: burns });
+  const state = await buildRegistry({ records: all, solana: burns });
 
   const assets = assetList(state).map((a) => ({
     assetId: a.assetId,

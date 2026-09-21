@@ -20,6 +20,39 @@ import { SolanaRpc, getBurn, readBurnMemo } from '../ash/src/solana.js';
 import { TransparentKey, buildClaimTx, verifyTx, branchIdFromHex } from '../ash/src/zsign.js';
 import { ZcashNode } from './zcash.js';
 
+/**
+ * Records this relay has published.
+ *
+ * The indexer would otherwise have to find them by walking blocks, which on a
+ * rate-limited node costs a call per block and takes minutes. We know exactly
+ * where we put them, so we write it down and the indexer fetches them
+ * directly. It still reads the transaction back off the chain and parses the
+ * record out of it — this is a shortcut to the right block, not a substitute
+ * for verifying what is in it.
+ */
+export class PublishedLog {
+  constructor(path) {
+    this.path = path;
+  }
+
+  async all() {
+    try {
+      return JSON.parse(await readFile(this.path, 'utf8'));
+    } catch {
+      return [];
+    }
+  }
+
+  async add(txid, kind) {
+    const rows = await this.all();
+    if (rows.some((r) => r.txid === txid)) return rows;
+    rows.push({ txid, kind, at: new Date().toISOString() });
+    await mkdir(dirname(this.path), { recursive: true }).catch(() => {});
+    await writeFile(this.path, JSON.stringify(rows, null, 2)).catch(() => {});
+    return rows;
+  }
+}
+
 const ASSET_RE = /^[0-9a-f]{16}$/i;
 const REF_RE = /^[0-9a-f]{32}$/i;
 const SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
@@ -67,21 +100,23 @@ export class UtxoStore {
 }
 
 export class ClaimRelay {
-  constructor({ key, zcash, solana, store }) {
+  constructor({ key, zcash, solana, store, published = null }) {
     this.key = key;
     this.zcash = zcash;
     this.solana = solana;
     this.store = store;
+    this.published = published;
     this.busy = false;
   }
 
-  static fromEnv(env = process.env, { storePath }) {
+  static fromEnv(env = process.env, { storePath, publishedPath }) {
     if (!env.ZCASH_RELAY_WIF) return null;
     return new ClaimRelay({
       key: TransparentKey.fromWIF(env.ZCASH_RELAY_WIF),
       zcash: new ZcashNode(env.ZCASH_RPC ?? 'https://zcash-mainnet.gateway.tatum.io', { key: env.ZCASH_RPC_KEY ?? null }),
       solana: new SolanaRpc(env.SOLANA_RPC ?? 'https://solana-rpc.publicnode.com', { minIntervalMs: 250 }),
       store: new UtxoStore(storePath),
+      published: new PublishedLog(publishedPath),
     });
   }
 
@@ -256,6 +291,9 @@ export class ClaimRelay {
     }
 
     const res = await this.zcash.send(built.hex);
+
+    // Write down where we put it, so the indexer does not have to hunt.
+    await this.published?.add(res.txid ?? built.txid, record[5]).catch?.(() => {});
 
     if (built.change > 0n) {
       await this.store.save({
