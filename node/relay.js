@@ -43,10 +43,15 @@ export class PublishedLog {
     }
   }
 
-  async add(txid, kind) {
+  /** Has a GENESIS already been published for this mint? */
+  async genesisFor(mint) {
+    return (await this.all()).find((r) => r.kind === 'genesis' && r.mint === mint) ?? null;
+  }
+
+  async add(txid, kind, extra = {}) {
     const rows = await this.all();
     if (rows.some((r) => r.txid === txid)) return rows;
-    rows.push({ txid, kind, at: new Date().toISOString() });
+    rows.push({ txid, kind, ...extra, at: new Date().toISOString() });
     await mkdir(dirname(this.path), { recursive: true }).catch(() => {});
     await writeFile(this.path, JSON.stringify(rows, null, 2)).catch(() => {});
     return rows;
@@ -214,7 +219,7 @@ export class ClaimRelay {
       // different answers and only one of them is the caller's fault.
       let parsed = null;
       let seen = false;
-      for (let attempt = 0; attempt < 5; attempt++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
         const info = await this.solana.call('getAccountInfo', [
           String(mint).trim(), { encoding: 'jsonParsed', commitment: 'confirmed' },
         ]);
@@ -226,7 +231,7 @@ export class ClaimRelay {
           // It exists but is not a mint. Retrying will not change that.
           throw new RelayError('that address exists on Solana but is not a token mint');
         }
-        if (attempt < 4) await new Promise((r) => setTimeout(r, 2000));
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 2000));
       }
       if (!parsed || parsed.type !== 'mint') {
         throw new RelayError(seen
@@ -234,6 +239,23 @@ export class ClaimRelay {
           : 'that mint is not visible on Solana yet — it was probably created moments ago. Wait about fifteen seconds and try again.');
       }
       const onChainDecimals = parsed.info?.decimals;
+
+      // Publishing a second GENESIS for the same mint would create a second
+      // asset with its own supply, which is exactly the contested-registration
+      // case the protocol allows but nobody asking to register once wants. A
+      // client retrying after a timeout must get the first one back.
+      const already = await this.published?.genesisFor(String(mint).trim());
+      if (already) {
+        return {
+          ok: true, already: true, txid: already.txid,
+          assetId: already.assetId ?? hex(await assetIdOf(already.txid)),
+          mint: String(mint).trim(), symbol: already.symbol ?? null,
+          decimals: already.decimals ?? null, mintDecimals: already.mintDecimals ?? null,
+          rateNum: already.rateNum ?? 1, rateDen: already.rateDen ?? 1,
+          fee: '0', remaining: null,
+          explorer: `https://blockchair.com/zcash/transaction/${already.txid}`,
+        };
+      }
 
       const sym = String(symbol ?? '').trim().toUpperCase();
       if (sym.length > 8) throw new RelayError('a ticker is at most 8 characters');
@@ -253,7 +275,10 @@ export class ClaimRelay {
         symbol: sym,
       });
 
-      const out = await this.#send(record, seed);
+      const out = await this.#send(record, seed, {
+        kind: 'genesis', mint: String(mint).trim(), symbol: sym,
+        decimals: dec, mintDecimals: onChainDecimals ?? null, rateNum, rateDen,
+      });
       // The asset_id is the tagged hash of the transaction that carries the
       // GENESIS, so it is knowable the moment we have a txid — before the
       // block that confirms it. The pad shows the asset immediately on the
@@ -274,7 +299,7 @@ export class ClaimRelay {
   }
 
   /** Wrap a record in a transaction, sign it, broadcast it, advance our coin. */
-  async #send(record, seed) {
+  async #send(record, seed, meta = {}) {
     const utxo = await this.coin(seed);
     const { tip, chain, branchId } = await this.zcash.chain();
 
@@ -292,8 +317,11 @@ export class ClaimRelay {
 
     const res = await this.zcash.send(built.hex);
 
-    // Write down where we put it, so the indexer does not have to hunt.
-    await this.published?.add(res.txid ?? built.txid, record[5]).catch?.(() => {});
+    // Write down where we put it, so the indexer does not have to hunt, and so
+    // a repeated request returns this one instead of publishing another.
+    try {
+      await this.published?.add(res.txid ?? built.txid, meta.kind ?? null, meta);
+    } catch { /* the transaction is out; losing the note is recoverable */ }
 
     if (built.change > 0n) {
       await this.store.save({
@@ -341,7 +369,7 @@ export class ClaimRelay {
         recipient: want.recipient,
       });
 
-      return await this.#send(record, seed);
+      return await this.#send(record, seed, { kind: 'claim', burnRef: want.burnRef, address });
     } finally {
       this.busy = false;
     }

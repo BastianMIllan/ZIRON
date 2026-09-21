@@ -11,8 +11,10 @@
 // each claim becomes the input of the next. Seed it once with a funding
 // txid:vout and it walks itself forward from there.
 
-const RPC_TIMEOUT_MS = 45_000;
-const RPC_RETRIES = 4;
+// Bounded so a whole relay operation fits inside a proxy timeout: three
+// RPC calls, each at most two retries, is about forty seconds of worst case.
+const RPC_TIMEOUT_MS = 20_000;
+const RPC_RETRIES = 2;
 
 /**
  * The node we can afford answers roughly one call every five seconds, and the
@@ -44,7 +46,7 @@ export class ZcashNode {
       if (attempt) {
         // Back off, with a floor above the node's own rate window so a retry
         // is not spent losing the same race again.
-        await new Promise((r) => setTimeout(r, Math.min(12_000, 3_000 * 2 ** (attempt - 1))));
+        await new Promise((r) => setTimeout(r, Math.min(6_000, 2_500 * attempt)));
       }
       let res;
       try {
