@@ -347,7 +347,10 @@ function wirePump() {
 
     try {
       const res = await launchToken({
-        file, name, symbol,
+        // `image` is the File; `file` is the <input> that holds it. Passing the
+        // input sent FormData the string "[object HTMLInputElement]" and
+        // pump.fun answered "Missing file".
+        file: image, name, symbol,
         description: $('pump-description').value.trim(),
         twitter: $('pump-twitter').value.trim(),
         telegram: $('pump-telegram').value.trim(),

@@ -72,8 +72,21 @@ export function newMint() {
  * the client.
  */
 export async function uploadMetadata({ file, name, symbol, description = '', twitter = '', telegram = '', website = '' }) {
+  // FormData will happily stringify anything, so a wrong argument here becomes
+  // a confusing 400 from a third party rather than an error at the call site.
+  if (!(file instanceof Blob)) {
+    throw new Error('No image file was provided — pass the File, not the input element.');
+  }
+
+  // Name the upload from its actual type, not its extension. A JPEG saved as
+  // .jfif is still a JPEG, and a host that filters on the extension would
+  // refuse a perfectly good image.
+  const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+  const ext = EXT[file.type] ?? 'png';
+  const base = (file.name || 'image').replace(/\.[^.]+$/, '') || 'image';
+
   const fd = new FormData();
-  fd.append('file', file);
+  fd.append('file', file, `${base}.${ext}`);
   fd.append('name', name);
   fd.append('symbol', symbol);
   fd.append('description', description);
