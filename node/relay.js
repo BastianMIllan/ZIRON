@@ -327,7 +327,7 @@ export class ClaimRelay {
       throw new RelayError('the relay built a transaction that fails its own signature check', 500);
     }
 
-    const res = await this.zcash.send(built.hex);
+    const res = await this.zcash.send(built.hex, built.txid);
 
     // Write down where we put it, so the indexer does not have to hunt, and so
     // a repeated request returns this one instead of publishing another.

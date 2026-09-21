@@ -127,8 +127,21 @@ export class ZcashNode {
     return this.call('getrawtransaction', [txid, 1]);
   }
 
-  /** Broadcast. Already-known is success: someone else may have relayed it. */
-  async send(rawHex) {
+  /** Is this transaction in the mempool or a block? */
+  async has(txid) {
+    if (!txid) return false;
+    try {
+      return Boolean(await this.call('getrawtransaction', [txid, 1], { retries: 1 }));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Broadcast. A node that says it already has the transaction is believed
+   * only after the chain agrees.
+   */
+  async send(rawHex, txid = null) {
     try {
       return { txid: await this.call('sendrawtransaction', [rawHex]), already: false };
     } catch (e) {
