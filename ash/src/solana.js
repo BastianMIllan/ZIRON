@@ -256,24 +256,33 @@ export function createBurnSource(rpc, { mint, concurrency = 1 } = {}) {
  * exist until the bundle is built. A nullifier is a function of a note the
  * burner already holds, so they can compute it before they burn.
  */
-export const burnMemo = (assetIdHex, nullifierHex) => {
+export const burnMemo = (assetIdHex, target) => {
   if (!/^[0-9a-f]{16}$/i.test(assetIdHex)) throw new Error('asset_id must be 8 bytes of hex');
-  if (!/^[0-9a-f]{64}$/i.test(nullifierHex)) throw new Error('nullifier must be 32 bytes of hex');
-  return `${ASH_MEMO_PREFIX}|${assetIdHex.toLowerCase()}|${nullifierHex.toLowerCase()}`;
+  const t = String(target ?? '').trim();
+  if (!t) throw new Error('a burn must name what may claim it');
+  // Two shapes, because there are two claim paths. 64 hex is the nullifier of
+  // the note a shielded claim will spend. Anything else is a transparent
+  // address, and the credit must go there.
+  const shielded = /^[0-9a-f]{64}$/i.test(t);
+  return `${ASH_MEMO_PREFIX}|${assetIdHex.toLowerCase()}|${shielded ? t.toLowerCase() : t}`;
 };
 
 /**
- * The asset and nullifier a burn memo names, or null for either field it does
- * not. Only our own prefix is considered; other protocols put memos on Solana
- * too and none of them are talking to us.
+ * What a burn memo names: the asset, and either the nullifier a shielded claim
+ * must reveal or the transparent address a claim must credit. Only our own
+ * prefix is considered; other protocols put memos on Solana too and none of
+ * them are talking to us.
  */
 export function readBurnMemo(memos) {
   for (const m of memos ?? []) {
     if (!String(m).startsWith(ASH_MEMO_PREFIX + '|')) continue;
-    const [, assetId, nullifier] = String(m).split('|');
+    const [, assetId, target] = String(m).split('|');
+    const t = (target ?? '').trim();
+    const shielded = /^[0-9a-f]{64}$/i.test(t);
     return {
       assetId: /^[0-9a-f]{16}$/i.test(assetId ?? '') ? assetId.toLowerCase() : null,
-      nullifier: /^[0-9a-f]{64}$/i.test(nullifier ?? '') ? nullifier.toLowerCase() : null,
+      nullifier: shielded ? t.toLowerCase() : null,
+      address: shielded || !t ? null : t,
     };
   }
   return null;

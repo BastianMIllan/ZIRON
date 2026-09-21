@@ -16,6 +16,7 @@
 import { decode, OP } from './envelope.js';
 import { H, TAG } from './hash.js';
 import { hex, le, unhex } from './util.js';
+import { taddrToHash160 } from './taddr.js';
 
 export const ZCASH_DEPTH = 10;      // confirmations before a record is applied
 
@@ -123,26 +124,21 @@ export async function applyRecord(state, rec, ctx = {}) {
     return note({ ok: false, rule: 'R8', name: env.name, env, detail: `burn is of mint ${burn.mint.slice(0, 12)}…, asset expects ${asset.mint.slice(0, 12)}…` });
   }
 
-  const cmx = hex(env.cmx);
-  if (!(rec.outputCmx ?? []).includes(cmx)) {
+  const transparent = env.op === OP.CLAIM_T;
+  const cmx = transparent ? null : hex(env.cmx);
+
+  if (!transparent && !(rec.outputCmx ?? []).includes(cmx)) {
     return note({ ok: false, rule: 'R7', name: env.name, env, detail: `commitment ${cmx.slice(0, 12)}… is not an output of this transaction` });
   }
 
   // R16. burn_ref is the hash of a public signature, so citing a burn proves
-  // nothing about who made it. The burner names the nullifier their claim will
-  // reveal; only the holder of that note can produce it, and a nullifier can
-  // be spent exactly once.
+  // nothing about who made it. The burner names what may claim it, and this is
+  // where that is enforced.
   const intent = burn.intent ?? null;
-  if (!intent || !intent.nullifier) {
+  if (!intent || (!intent.nullifier && !intent.address)) {
     return note({
       ok: false, rule: 'R16', name: env.name, env,
-      detail: 'the burn names no nullifier, so any claim on it would be unauthenticated',
-    });
-  }
-  if (!(rec.nullifiers ?? []).includes(intent.nullifier)) {
-    return note({
-      ok: false, rule: 'R16', name: env.name, env,
-      detail: `the burner named nullifier ${intent.nullifier.slice(0, 12)}…, which this transaction does not spend`,
+      detail: 'the burn names nothing that may claim it, so any claim on it would be unauthenticated',
     });
   }
   if (intent.assetId && intent.assetId !== assetKey) {
@@ -150,6 +146,39 @@ export async function applyRecord(state, rec, ctx = {}) {
       ok: false, rule: 'R16', name: env.name, env,
       detail: `the burn was made for asset ${intent.assetId.slice(0, 8)}…, not ${assetKey.slice(0, 8)}…`,
     });
+  }
+
+  if (transparent) {
+    // A transparent claim credits an address. The burner named it before
+    // burning, so a claim crediting anyone else is somebody else's.
+    if (!intent.address) {
+      return note({ ok: false, rule: 'R16', name: env.name, env, detail: 'this burn was made for a shielded claim, not a transparent one' });
+    }
+    let want;
+    try {
+      want = hex(await taddrToHash160(intent.address));
+    } catch (e) {
+      return note({ ok: false, rule: 'R16', name: env.name, env, detail: `the burn names an address this ledger cannot read: ${e.message}` });
+    }
+    const got = hex(env.recipient);
+    if (want !== got) {
+      return note({
+        ok: false, rule: 'R16', name: env.name, env,
+        detail: `the burner named ${intent.address}, this claim credits ${got.slice(0, 12)}…`,
+      });
+    }
+  } else {
+    // A shielded claim must spend the note the burner named. Only its holder
+    // can reveal that nullifier, and only once.
+    if (!intent.nullifier) {
+      return note({ ok: false, rule: 'R16', name: env.name, env, detail: 'this burn was made for a transparent claim, not a shielded one' });
+    }
+    if (!(rec.nullifiers ?? []).includes(intent.nullifier)) {
+      return note({
+        ok: false, rule: 'R16', name: env.name, env,
+        detail: `the burner named nullifier ${intent.nullifier.slice(0, 12)}…, which this transaction does not spend`,
+      });
+    }
   }
 
   // The amount the carrier is *entitled* to. The carrier's actual amount lives
@@ -161,6 +190,10 @@ export async function applyRecord(state, rec, ctx = {}) {
 
   const claim = {
     burnRef: ref, assetId: assetKey, cmx, txid: rec.txid, height: rec.height,
+    // v1 claims credit a transparent address; v2 claims commit to a shielded
+    // note. The ledger counts both the same way.
+    transparent,
+    recipient: transparent ? hex(env.recipient) : null,
     index: rec.index ?? 0, burnAmount: burn.amount, entitled, signature: burn.signature, slot: burn.slot,
     // burnAmount is in the Solana mint's base units, which are not the asset's.
     // Carry the mint's own decimals or nobody downstream can render it.

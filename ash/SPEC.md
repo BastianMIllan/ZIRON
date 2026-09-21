@@ -258,6 +258,26 @@ Spend a carrier without a protocol memo in the successor. The lineage ends.
 | R15 | PLANHASH | zcash | a split with no matching public commitment |
 | R16 | BINDING | both | a claim that does not spend the note the burner named |
 
+### The transparent claim (v1)
+
+`CLAIM_T` (opcode `0x05`, 50 bytes) credits a transparent address instead of
+committing to a shielded note:
+
+    asset_id(8) || burn_ref(16) || recipient hash160(20)
+
+It exists because a shielded claim cannot be built in a browser: it needs a
+zero-knowledge proof, a note witness and a tree anchor. A transparent Zcash
+transaction needs none of those, so v1 can ship while the shielded path is
+built. What it gives up is privacy — the record says publicly who was credited.
+
+R16 applies to both rails. A burn memo naming a t-address may only be claimed
+by a `CLAIM_T` crediting that exact address; a burn naming a nullifier may only
+be claimed by a `CLAIM` spending that note. Neither can be taken by the other,
+and a burn naming nothing can be claimed by nobody.
+
+Because the record names the recipient, a relay that publishes it on somebody's
+behalf cannot redirect the credit. It can refuse to publish; it cannot steal.
+
 ### R16 and the reserved note
 
 `burn_ref` is `H(solana_signature)` and Solana signatures are public, so citing

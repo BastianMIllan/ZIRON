@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 
 import { SimChain, SimCrypto } from '../src/sim.js';
 import { rebuild, claimRoot, prove, verifyProof, supplyOf } from '../src/indexer.js';
+import { taddrToHash160 } from '../src/taddr.js';
 import { verifyLineage, planHash } from '../src/verify.js';
 import { encode, decode, OP, MAX_OP_RETURN_DATA } from '../src/envelope.js';
 import { encodeCarrier, decodeCarrier, padMemo, beneficiary, MEMO_BYTES, MAX_OUTPUTS, LEAD } from '../src/memo.js';
@@ -248,7 +249,7 @@ test('R16 — a burn bound to one nullifier cannot be claimed by spending anothe
   assert.equal(ledger.order[0].burnRef !== burn.burnRef, true, 'and not against this burn');
 });
 
-test('R16 — a burn naming no nullifier is claimable by nobody', async () => {
+test('R16 — a burn naming nothing is claimable by nobody', async () => {
   const { c, alice } = await world();
   const burn = await c.burn(1_000000n);
 
@@ -256,13 +257,13 @@ test('R16 — a burn naming no nullifier is claimable by nobody', async () => {
   // existed looks like, and it must not be claimable rather than claimable by
   // whoever gets there first.
   const { tx } = await c.claim(burn, alice, { label: 'unbound' });
-  burn.intent = { assetId: c.asset.assetId, nullifier: null };
+  burn.intent = { assetId: c.asset.assetId, nullifier: null, address: null };
 
   const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
   const rejected = ledger.history.filter((h) => !h.ok);
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].rule, 'R16');
-  assert.match(rejected[0].detail, /names no nullifier/);
+  assert.match(rejected[0].detail, /names nothing that may claim it/);
   assert.equal(tx.opReturn.length, 62);
 });
 
@@ -275,6 +276,80 @@ test('R16 — the burner who named the nullifier is the one who gets it', async 
   // world()'s claim plus this one.
   assert.equal(ledger.order.length, 2);
   assert.equal(ledger.order.some((cl) => cl.burnRef === burn.burnRef), true);
+});
+
+// ── the transparent claim (v1) ─────────────────────────────────────
+//
+// A claim that credits a t-address instead of committing to a shielded note.
+// It gives up privacy and gains the ability to exist: a transparent Zcash
+// transaction needs no proof, no note witness and no tree anchor.
+
+const ALICE_T = 't1P2GcxGhzeM5tPk3r3JsGh1tEVArD4C2fB';
+const EVE_T = 't1fey4NRomVZ1pyeWZZ4HevtayTqEF4MhuK';   // a real, checksum-valid t1
+
+test('a transparent claim credits the address the burn named', async () => {
+  const { c } = await world();
+  const burn = await c.burn(1_000000n);
+  c.bindBurn(burn, ALICE_T, c.asset.assetId);
+
+  const record = encode({
+    op: OP.CLAIM_T,
+    assetId: unhex(c.asset.assetId),
+    burnRef: unhex(burn.burnRef),
+    recipient: await taddrToHash160(ALICE_T),
+  });
+  assert.equal(record.length, 50, 'a transparent claim is 50 bytes');
+  await c.tx({ opReturn: record, label: 'transparent claim' });
+
+  const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
+  assert.equal(ledger.history.filter((h) => !h.ok).length, 0, 'the honest path is accepted');
+  const mine = ledger.order.find((cl) => cl.burnRef === burn.burnRef);
+  assert.ok(mine, 'the claim is in the ledger');
+  assert.equal(mine.transparent, true);
+  assert.equal(mine.recipient, hex(await taddrToHash160(ALICE_T)));
+  assert.equal(mine.entitled, 1_000000n);
+});
+
+test('a transparent claim crediting anyone else is refused', async () => {
+  const { c } = await world();
+  const burn = await c.burn(1_000000n);
+  c.bindBurn(burn, ALICE_T, c.asset.assetId);
+
+  // Eve sees the burn on Solana and claims it to her own address.
+  const record = encode({
+    op: OP.CLAIM_T,
+    assetId: unhex(c.asset.assetId),
+    burnRef: unhex(burn.burnRef),
+    recipient: await taddrToHash160(EVE_T),
+  });
+  await c.tx({ opReturn: record, label: 'forged: stolen to Eve' });
+
+  const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
+  const rejected = ledger.history.filter((h) => !h.ok);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].rule, 'R16');
+  assert.match(rejected[0].detail, /this claim credits/);
+  assert.equal(ledger.order.some((cl) => cl.burnRef === burn.burnRef), false, 'Eve gets nothing');
+});
+
+test('a burn made for a shielded claim cannot be taken transparently', async () => {
+  const { c } = await world();
+  const burn = await c.burn(1_000000n);
+  c.bindBurn(burn, 'fd'.repeat(32), c.asset.assetId);   // a nullifier, not an address
+
+  const record = encode({
+    op: OP.CLAIM_T,
+    assetId: unhex(c.asset.assetId),
+    burnRef: unhex(burn.burnRef),
+    recipient: await taddrToHash160(EVE_T),
+  });
+  await c.tx({ opReturn: record, label: 'forged: wrong rail' });
+
+  const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
+  const rejected = ledger.history.filter((h) => !h.ok);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].rule, 'R16');
+  assert.match(rejected[0].detail, /made for a shielded claim/);
 });
 
 test('R6 — a carrier minted for more than the burn entitles', async () => {

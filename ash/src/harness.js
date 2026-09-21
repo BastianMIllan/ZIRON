@@ -51,10 +51,15 @@ export class RealChain {
    * Record the commitment a burn may be claimed with. Immutable once set,
    * exactly as a Solana memo is once the burn is signed.
    */
-  bindBurn(burnRefHex, nullifierHex, assetIdHex = null) {
+  bindBurn(burnRefHex, target, assetIdHex = null) {
     const burn = this.burns.get(burnRefHex);
-    if (!burn || burn.intent?.nullifier) return burn ?? null;
-    burn.intent = { assetId: assetIdHex ?? burn.intent?.assetId ?? null, nullifier: nullifierHex };
+    if (!burn || burn.intent?.nullifier || burn.intent?.address) return burn ?? null;
+    const shielded = /^[0-9a-f]{64}$/i.test(String(target ?? ''));
+    burn.intent = {
+      assetId: assetIdHex ?? burn.intent?.assetId ?? null,
+      nullifier: shielded ? String(target).toLowerCase() : null,
+      address: shielded ? null : (target ?? null),
+    };
     return burn;
   }
 
@@ -102,7 +107,7 @@ export class RealChain {
       // names a commitment, which stands in for the burner having chosen it
       // before they burned; once set it does not move, so a second claimant
       // cannot redirect the burn. See R16.
-      intent: { assetId: null, nullifier: null },
+      intent: { assetId: null, nullifier: null, address: null },
     };
     this.burns.set(burnRef, burn);
     return burn;

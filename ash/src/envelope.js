@@ -17,7 +17,7 @@ export const MAGIC = ascii('ASH1');
 export const VERSION = 0x01;
 export const MAX_OP_RETURN_DATA = 80;   // Zebra: script <= 83 bytes, one per tx
 
-export const OP = { GENESIS: 0x01, CLAIM: 0x02, CHECKPOINT: 0x03, PASS: 0x04 };
+export const OP = { GENESIS: 0x01, CLAIM: 0x02, CHECKPOINT: 0x03, PASS: 0x04, CLAIM_T: 0x05 };
 export const OP_NAME = Object.fromEntries(Object.entries(OP).map(([k, v]) => [v, k]));
 
 export const HEADER = 6;   // magic(4) || version(1) || opcode(1)
@@ -44,6 +44,19 @@ export function encode(rec) {
         new Uint8Array([rec.flags ?? 0, sym.length]), sym);
       break;
     }
+    case OP.CLAIM_T:
+      // asset_id(8) || burn_ref(16) || recipient hash160(20) = 50 B
+      //
+      // The transparent claim. It credits a t-address instead of committing to
+      // a shielded note, which is the whole difference between v1 and v2: a
+      // transparent transaction needs no proof, no note witness and no tree
+      // anchor, so it can be built and signed today. What it gives up is
+      // privacy — this record says publicly who was credited.
+      out = cat(head,
+        must(rec.assetId, 8, 'asset_id'),
+        must(rec.burnRef, 16, 'burn_ref'),
+        must(rec.recipient, 20, 'recipient'));
+      break;
     case OP.CLAIM:
       // asset_id(8) || burn_ref(16) || cmx(32) = 62 B
       out = cat(head,
@@ -127,6 +140,14 @@ export function decode(bytes) {
         assetId: field('asset_id', 0, 8).slice(),
         burnRef: field('burn_ref', 8, 16).slice(),
         cmx: field('cmx', 24, 32).slice(),
+      };
+    } else if (op === OP.CLAIM_T) {
+      need(44);
+      out = {
+        op,
+        assetId: field('asset_id', 0, 8).slice(),
+        burnRef: field('burn_ref', 8, 16).slice(),
+        recipient: field('recipient', 24, 20).slice(),
       };
     } else if (op === OP.CHECKPOINT) {
       need(40);

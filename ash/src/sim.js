@@ -123,7 +123,7 @@ export class SimChain {
       // What the burner committed to. Fixed on Solana at burn time and not
       // changeable afterwards, which is the whole point of R16. bindBurn()
       // stands in for the burner having chosen it before they burned.
-      intent: { assetId: this.asset?.assetId ?? null, nullifier: null },
+      intent: { assetId: this.asset?.assetId ?? null, nullifier: null, address: null },
     };
     this.burns.set(burn.burnRef, burn);
     return burn;
@@ -138,10 +138,18 @@ export class SimChain {
    * and leaves a burn already bound to someone else unclaimable by anybody
    * else, which is what R16 has to guarantee.
    */
-  bindBurn(burn, nullifierHex, assetId = null) {
-    if (burn.intent?.nullifier) return burn;
-    burn.intent = { assetId: assetId ?? burn.intent?.assetId ?? null, nullifier: nullifierHex };
-    burn.memos = [`ASH1|${burn.intent.assetId ?? ''}|${nullifierHex}`];
+  bindBurn(burn, target, assetId = null) {
+    if (burn.intent?.nullifier || burn.intent?.address) return burn;
+    const id = assetId ?? burn.intent?.assetId ?? null;
+    // Same two shapes the memo carries: 64 hex is a nullifier a shielded claim
+    // must reveal, anything else is a transparent address to credit.
+    const shielded = /^[0-9a-f]{64}$/i.test(String(target ?? ''));
+    burn.intent = {
+      assetId: id,
+      nullifier: shielded ? String(target).toLowerCase() : null,
+      address: shielded ? null : (target ?? null),
+    };
+    burn.memos = [`ASH1|${id ?? ''}|${target}`];
     return burn;
   }
 
