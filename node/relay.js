@@ -14,7 +14,7 @@ import { dirname } from 'node:path';
 
 import { encode, OP } from '../ash/src/envelope.js';
 import { taddrToHash160 } from '../ash/src/taddr.js';
-import { hex, unhex } from '../ash/src/util.js';
+import { hex, unhex, unb58 } from '../ash/src/util.js';
 import { SolanaRpc, getBurn, readBurnMemo } from '../ash/src/solana.js';
 import { TransparentKey, buildClaimTx, verifyTx, branchIdFromHex } from '../ash/src/zsign.js';
 import { ZcashNode } from './zcash.js';
@@ -151,6 +151,99 @@ export class ClaimRelay {
   }
 
   /**
+   * Publish a GENESIS, registering a Solana mint as an asset.
+   *
+   * The mint must exist on Solana and be a real token mint — that is the only
+   * gate, and it is there so the relay's coin cannot be drained by publishing
+   * records for mints nobody made. The asset_id is the tagged hash of the
+   * transaction this produces, so it is not knowable until it is mined.
+   */
+  async register({ mint, symbol = '', decimals = 6, rateNum = 1, rateDen = 1, sealed = false, seed }) {
+    if (this.busy) throw new RelayError('the relay is publishing something else; try again in a moment', 429);
+    this.busy = true;
+    try {
+      let mintBytes;
+      try {
+        mintBytes = unb58(String(mint).trim());
+      } catch {
+        throw new RelayError('that is not a base58 Solana mint address');
+      }
+      if (mintBytes.length !== 32) throw new RelayError('a Solana mint is 32 bytes');
+
+      // Confirm it is a real mint before spending a fee on it.
+      const info = await this.solana.call('getAccountInfo', [String(mint).trim(), { encoding: 'jsonParsed' }]);
+      const parsed = info?.value?.data?.parsed;
+      if (!parsed || parsed.type !== 'mint') throw new RelayError('that address is not a token mint on Solana');
+      const onChainDecimals = parsed.info?.decimals;
+
+      const sym = String(symbol ?? '').trim().toUpperCase();
+      if (sym.length > 8) throw new RelayError('a ticker is at most 8 characters');
+      const dec = Number.isInteger(decimals) ? decimals : onChainDecimals ?? 6;
+      if (dec < 0 || dec > 18) throw new RelayError('decimals must be 0 to 18');
+      if (!Number.isInteger(rateNum) || !Number.isInteger(rateDen) || rateNum <= 0 || rateDen <= 0) {
+        throw new RelayError('the rate must be two positive whole numbers');
+      }
+
+      const record = encode({
+        op: OP.GENESIS,
+        mint: mintBytes,
+        decimals: dec,
+        rateNum,
+        rateDen,
+        flags: sealed ? 1 : 0,
+        symbol: sym,
+      });
+
+      const out = await this.#send(record, seed);
+      return { ...out, mint: String(mint).trim(), symbol: sym, decimals: dec, mintDecimals: onChainDecimals ?? null };
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Wrap a record in a transaction, sign it, broadcast it, advance our coin. */
+  async #send(record, seed) {
+    const utxo = await this.coin(seed);
+    const { tip, chain, branchId } = await this.zcash.chain();
+
+    const built = buildClaimTx({
+      key: this.key,
+      utxos: [utxo],
+      payload: record,
+      branchId: branchIdFromHex(branchId),
+      expiryHeight: tip + 20,
+    });
+
+    if (!verifyTx(built.tx, built.scriptSigs, [this.key.publicKey])) {
+      throw new RelayError('the relay built a transaction that fails its own signature check', 500);
+    }
+
+    const res = await this.zcash.send(built.hex);
+
+    if (built.change > 0n) {
+      await this.store.save({
+        txid: built.txid,
+        vout: built.tx.outputs.length - 1,
+        value: String(built.change),
+        scriptPubKey: hex(this.key.scriptPubKey),
+      });
+    } else {
+      await this.store.save(null);
+    }
+
+    return {
+      ok: true,
+      txid: res.txid ?? built.txid,
+      already: Boolean(res.already),
+      record: hex(record),
+      fee: String(built.fee),
+      remaining: String(built.change),
+      chain,
+      explorer: `https://blockchair.com/zcash/transaction/${res.txid ?? built.txid}`,
+    };
+  }
+
+  /**
    * Build, sign and broadcast the claim. One at a time: two claims racing for
    * the same coin produce a double-spend, and the second is simply rejected.
    */
@@ -166,9 +259,6 @@ export class ClaimRelay {
         throw new RelayError(`that signature hashes to ${burn.burnRef}, not ${want.burnRef}`);
       }
 
-      const utxo = await this.coin(seed);
-      const { tip, chain, branchId } = await this.zcash.chain();
-
       const record = encode({
         op: OP.CLAIM_T,
         assetId: unhex(want.assetId),
@@ -176,42 +266,7 @@ export class ClaimRelay {
         recipient: want.recipient,
       });
 
-      const built = buildClaimTx({
-        key: this.key,
-        utxos: [utxo],
-        payload: record,
-        branchId: branchIdFromHex(branchId),
-        expiryHeight: tip + 20,
-      });
-
-      if (!verifyTx(built.tx, built.scriptSigs, [this.key.publicKey])) {
-        throw new RelayError('the relay built a transaction that fails its own signature check', 500);
-      }
-
-      const res = await this.zcash.send(built.hex);
-
-      // Advance our coin only after the network has it.
-      if (built.change > 0n) {
-        await this.store.save({
-          txid: built.txid,
-          vout: built.tx.outputs.length - 1,
-          value: String(built.change),
-          scriptPubKey: hex(this.key.scriptPubKey),
-        });
-      } else {
-        await this.store.save(null);
-      }
-
-      return {
-        ok: true,
-        txid: res.txid ?? built.txid,
-        already: Boolean(res.already),
-        record: hex(record),
-        fee: String(built.fee),
-        remaining: String(built.change),
-        chain,
-        explorer: `https://blockchair.com/zcash/transaction/${res.txid ?? built.txid}`,
-      };
+      return await this.#send(record, seed);
     } finally {
       this.busy = false;
     }

@@ -334,12 +334,46 @@ function wirePump() {
       row('on pump.fun', 'open the coin', 'https://pump.fun/coin/' + res.mint);
       out.append(rows);
 
-      out.append(node('p', '', `To register it on $ZIRON, publish this ${spec.record.length}-byte GENESIS record in one OP_RETURN on Zcash:`));
-      out.append(node('pre', 'launch-record', hex));
+      out.append(node('p', '', 'One step left: register it on Zcash, so it has an asset_id and a page people can burn into.'));
+
+      const reg = node('div', 'burn-actions');
+      const regBtn = node('button', 'btn btn-primary', 'Register on Zcash');
+      regBtn.type = 'button';
+      const regStatus = node('p', 'launch-status');
+      reg.append(regBtn);
+      out.append(reg, regStatus);
+
+      regBtn.addEventListener('click', async () => {
+        regBtn.disabled = true;
+        regStatus.className = 'launch-status';
+        regStatus.textContent = 'Publishing the GENESIS record on Zcash…';
+        try {
+          const r = await fetch('/api/register', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ mint: res.mint, symbol, decimals: PUMP_DECIMALS, rateNum: 1, rateDen: 1 }),
+          });
+          const done = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(done.error ?? `the relay answered ${r.status}`);
+
+          regStatus.className = 'launch-status ok';
+          regStatus.textContent = done.already
+            ? 'Already registered.'
+            : 'Registered. Your asset_id is the tagged hash of this transaction, so it exists once it is mined.';
+          const a = node('a', 'btn btn-primary', 'View the registration on Zcash');
+          a.href = done.explorer;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          reg.replaceChildren(a);
+        } catch (e) {
+          regBtn.disabled = false;
+          regStatus.className = 'launch-status err';
+          regStatus.textContent = e.message;
+        }
+      });
+
       out.append(node('p', 'privacy-note',
-        'That step needs a Zcash transaction, which no browser wallet can build yet. '
-        + 'Until the companion tool ships, this record is what you or a node operator publishes. '
-        + 'Your asset_id is the tagged hash of that transaction, so it exists only once it is mined.'));
+        `The ${spec.record.length}-byte record, if you would rather publish it yourself: ${hex}`));
     } catch (err) {
       say('err', /reject|denied|cancel/i.test(err.message) ? 'You declined the transaction in your wallet.' : err.message);
     } finally {

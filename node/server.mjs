@@ -359,6 +359,39 @@ async function pumpCreateProxy(req, send) {
   }
 }
 
+/** Register a Solana mint as an asset by publishing a GENESIS on Zcash. */
+async function registerRoute(req, send) {
+  const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
+
+  if (!RELAY) return json(503, { error: 'This deployment has no relay configured.' });
+  if (!rpcAllowed(clientIp(req))) return json(429, { error: 'Too many requests.' });
+
+  let body;
+  try {
+    body = JSON.parse(await readBody(req, RPC_MAX_BODY));
+  } catch (e) {
+    return json(400, { error: 'Bad request: ' + e.message });
+  }
+
+  try {
+    const out = await RELAY.register({
+      mint: body.mint,
+      symbol: body.symbol,
+      decimals: Number.isInteger(body.decimals) ? body.decimals : undefined,
+      rateNum: Number.isInteger(body.rateNum) ? body.rateNum : 1,
+      rateDen: Number.isInteger(body.rateDen) ? body.rateDen : 1,
+      sealed: Boolean(body.sealed),
+      seed: process.env.ZCASH_RELAY_UTXO ?? null,
+    });
+    console.log(`[relay] registered ${out.mint} as ${out.symbol || '(no ticker)'} in ${out.txid}, ${out.remaining} left`);
+    return json(200, out);
+  } catch (e) {
+    if (e instanceof RelayError) return json(e.status ?? 400, { error: e.message });
+    console.error('[relay] ' + (e && e.message));
+    return json(500, { error: 'The relay could not register that: ' + (e?.message ?? 'unknown error') });
+  }
+}
+
 /**
  * Publish a claim for somebody. Everything this asserts is re-read from the
  * chains — the caller's word is taken for nothing that matters.
@@ -410,6 +443,11 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/api/pump/create') {
       if (req.method !== 'POST') return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
       return pumpCreateProxy(req, send);
+    }
+
+    if (url.pathname === '/api/register') {
+      if (req.method !== 'POST') return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
+      return registerRoute(req, send);
     }
 
     if (url.pathname === '/api/claim') {
