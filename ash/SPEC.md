@@ -256,6 +256,7 @@ Spend a carrier without a protocol memo in the successor. The lineage ends.
 | R13 | DEPTH | both | not final |
 | R14 | SEALED | zcash | a claim after issuance was sealed |
 | R15 | PLANHASH | zcash | a split with no matching public commitment |
+| R16 | BINDING | both | a claim whose commitment the burner did not name |
 
 Ties in R5 are broken by `(height, position)`, which is a total order and needs
 no first-seen convention.
@@ -491,6 +492,7 @@ Remaining before broadcast: a node to send to.
 | split out more than went in | R11 |
 | hand a buyer a note outside the plan | R12 |
 | promise one note to two buyers | R15 — one commitment, one story |
+| claim somebody else’s burn | R16 — the burner named the commitment |
 | spend someone else's carrier | impossible — it cannot sign |
 | double-spend a carrier | impossible — the nullifier set |
 | censor a mint | pointless — the burner claims their own burn |
@@ -503,7 +505,7 @@ There is no admin key, because there is nowhere in this design to put one.
     src/hash.js        tagged hashes, burn_ref, asset_id
     src/envelope.js    public-rail codec, 80-byte budget enforced
     src/memo.js        carrier memo codec, 512-byte budget enforced
-    src/rules.js       the fifteen rules and why each exists
+    src/rules.js       the sixteen rules and why each exists
     src/indexer.js     public claim ledger, supply, Merkle checkpoints
     src/verify.js      client-side lineage verification
     src/solana.js      real mainnet burn reading and mint scanning

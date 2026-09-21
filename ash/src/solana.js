@@ -160,6 +160,9 @@ export async function parseBurn(tx, signature) {
     authority: burn.authority,
     memos,
     tagged: memos.some((m) => m.startsWith(ASH_MEMO_PREFIX)),
+    // What the burner committed to, if anything. The ledger refuses a claim
+    // that does not match it.
+    intent: readBurnMemo(memos),
     ok: !failed,
     finalized: true,                 // the request used commitment: finalized
   };
@@ -245,4 +248,38 @@ export function createBurnSource(rpc, { mint, concurrency = 1 } = {}) {
  * and the CLAIM there names the carrier. Nothing on Solana needs to know a
  * Zcash address, which is the whole reason there is no relayer.
  */
-export const burnMemo = (assetIdHex) => `${ASH_MEMO_PREFIX}|${assetIdHex}`;
+/**
+ * The memo a burner attaches.
+ *
+ * It names the asset and the note commitment the burner is going to create on
+ * Zcash. That second field is what stops the burn being stolen: burn_ref is a
+ * hash of a public signature, so anybody can cite this burn, but only the
+ * person who built the note can produce a transaction whose output commitment
+ * matches the one named here.
+ *
+ * Committing to cmx before burning means the note must be built first. That is
+ * no hardship — the note is deterministic in its rseed, so if the Zcash side
+ * fails to land it can be rebuilt identically and retried.
+ */
+export const burnMemo = (assetIdHex, cmxHex) => {
+  if (!/^[0-9a-f]{16}$/i.test(assetIdHex)) throw new Error('asset_id must be 8 bytes of hex');
+  if (!/^[0-9a-f]{64}$/i.test(cmxHex)) throw new Error('cmx must be 32 bytes of hex');
+  return `${ASH_MEMO_PREFIX}|${assetIdHex.toLowerCase()}|${cmxHex.toLowerCase()}`;
+};
+
+/**
+ * The asset and commitment a burn memo names, or null for either field it
+ * does not. Only our own prefix is considered; other protocols put memos on
+ * Solana too and none of them are talking to us.
+ */
+export function readBurnMemo(memos) {
+  for (const m of memos ?? []) {
+    if (!String(m).startsWith(ASH_MEMO_PREFIX + '|')) continue;
+    const [, assetId, cmx] = String(m).split('|');
+    return {
+      assetId: /^[0-9a-f]{16}$/i.test(assetId ?? '') ? assetId.toLowerCase() : null,
+      cmx: /^[0-9a-f]{64}$/i.test(cmx ?? '') ? cmx.toLowerCase() : null,
+    };
+  }
+  return null;
+}

@@ -84,6 +84,11 @@ export const RULES = {
     short: 'a split without a matching public plan commitment',
     why: 'Recipients of a split each read their own encrypted memo, so without one public commitment a splitter could show each of them a different division of the same carrier and both would verify. The commitment makes the division single-valued. A whole transfer needs none, because a single successor has nothing to equivocate about.',
   },
+  R16: {
+    code: 'R16', name: 'BINDING', rail: 'both',
+    short: 'a claim the burner did not authorise',
+    why: 'burn_ref is the hash of a public Solana signature, so anyone watching the chain can cite a burn they did not make. Without a binding the first CLAIM to land wins and R5 makes that permanent, which turns every burn into a race the burner can lose to a bot. The burn memo therefore names the note commitment the burner intends to create, and a CLAIM is only accepted when its cmx is the one the burner named. Nobody else can produce a note with that commitment, so nobody else can take the claim.',
+  },
 };
 
 export const ruleOf = (code) => RULES[code] ?? { code, name: 'UNKNOWN', short: code, why: '' };

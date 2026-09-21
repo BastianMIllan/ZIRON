@@ -120,8 +120,28 @@ export class SimChain {
       mint: mint ?? this.asset.mint,
       mintB58: b58(unhex(mint ?? this.asset.mint)),
       decimals: 6, ok, finalized, memos: [`ASH1|${this.asset?.assetId ?? ''}`], tagged: true,
+      // What the burner committed to. Fixed on Solana at burn time and not
+      // changeable afterwards, which is the whole point of R16. bindBurn()
+      // stands in for the burner having chosen it before they burned.
+      intent: { assetId: this.asset?.assetId ?? null, cmx: null },
     };
     this.burns.set(burn.burnRef, burn);
+    return burn;
+  }
+
+  /**
+   * Name the commitment this burn may be claimed with.
+   *
+   * On a real chain this is inside the Solana memo, decided before the burn is
+   * signed and immutable after. The simulator lets a claim fill it in the
+   * first time only, because that models a burner who knew their own note --
+   * and leaves a burn already bound to someone else unclaimable by anybody
+   * else, which is what R16 has to guarantee.
+   */
+  bindBurn(burn, cmxHex, assetId = null) {
+    if (burn.intent?.cmx) return burn;
+    burn.intent = { assetId: assetId ?? burn.intent?.assetId ?? null, cmx: cmxHex };
+    burn.memos = [`ASH1|${burn.intent.assetId ?? ''}|${cmxHex}`];
     return burn;
   }
 
@@ -222,6 +242,10 @@ export class SimChain {
       plan: [{ bene: await this.beneOf(owner), amount }],
     }));
     tx.actions[0].output.memo = memo;
+
+    // The burner names their commitment on Solana before burning. Bind it here
+    // if nobody has, which is the honest case; a burn already bound stays bound.
+    this.bindBurn(burn, hex(cmxOverride ?? cmx), a.assetId);
 
     tx.opReturn = encode({
       op: OP.CLAIM,

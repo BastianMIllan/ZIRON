@@ -228,6 +228,55 @@ test('R5 — the second claimant cannot verify, and it is the earlier one that w
   assert.equal(r.rule, 'R5');
 });
 
+test('R16 — a burn bound to one commitment cannot be claimed with another', async () => {
+  const { c, alice, eve } = await world();
+  const burn = await c.burn(1_000000n);
+
+  // Alice decides, before burning, which note she will create. On Solana that
+  // choice goes in the memo and cannot be edited afterwards.
+  c.bindBurn(burn, 'ab'.repeat(32), c.asset.assetId);
+
+  // Eve watches the chain, sees the burn, and claims it with her own note.
+  await c.claim(burn, eve, { label: 'forged: stolen burn' });
+  const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
+
+  const rejected = ledger.history.filter((h) => !h.ok);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].rule, 'R16', 'a claim carrying the wrong commitment is refused');
+  // world() lands one honest claim; the thief adds nothing to it.
+  assert.equal(ledger.order.length, 1, 'the thief issues nothing');
+  assert.equal(ledger.order[0].burnRef !== burn.burnRef, true, 'and not against this burn');
+});
+
+test('R16 — a burn naming no commitment is claimable by nobody', async () => {
+  const { c, alice } = await world();
+  const burn = await c.burn(1_000000n);
+  burn.intent = { assetId: c.asset.assetId, cmx: null };   // an unbound burn
+
+  // Deliberately claim without letting the simulator bind it, the way a burn
+  // made before this rule existed would look.
+  const { tx } = await c.claim(burn, alice, { label: 'unbound' });
+  burn.intent = { assetId: c.asset.assetId, cmx: null };
+
+  const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
+  const rejected = ledger.history.filter((h) => !h.ok);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].rule, 'R16');
+  assert.match(rejected[0].detail, /names no commitment/);
+  assert.equal(tx.opReturn.length, 62);
+});
+
+test('R16 — the burner who named the commitment is the one who gets it', async () => {
+  const { c, alice } = await world();
+  const burn = await c.burn(1_000000n);
+  await c.claim(burn, alice, { label: 'claim' });          // binds as it claims
+  const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
+  assert.equal(ledger.history.filter((h) => !h.ok).length, 0, 'the honest path is unaffected');
+  // world()'s claim plus this one.
+  assert.equal(ledger.order.length, 2);
+  assert.equal(ledger.order.some((cl) => cl.burnRef === burn.burnRef), true);
+});
+
 test('R6 — a carrier minted for more than the burn entitles', async () => {
   const { c, alice } = await world();
   const burn = await c.burn(1_000000n);

@@ -119,7 +119,7 @@ node bin/ash.mjs launch --mint <your mint> --symbol TICK --rate 1:1
 node bin/ash.mjs assets                 # every registered asset and its issuance
 
 npm run demo     # the whole protocol end to end, including the attacks
-npm run rules    # fifteen rules, and the reason each one exists
+npm run rules    # sixteen rules, and the reason each one exists
 npm run bytes    # every record type, as bytes
 npm test         # 45 tests across protocol, crypto, launchpad and lifecycle
 ```
@@ -137,7 +137,7 @@ No dependencies. No build step.
 
 There is no mainnet deployment.
 
-**Real:** the record formats, the fifteen rules, the claim ledger, the Merkle
+**Real:** the record formats, the sixteen rules, the claim ledger, the Merkle
 checkpoints, the client-side verifier, and the Solana side — which reads live
 mainnet burns today.
 
@@ -171,7 +171,7 @@ one proof. Whole transfers keep their zero public trace.
 SPEC.md            the protocol, with citations and open questions
 src/envelope.js    public rail: GENESIS, CLAIM, PASS, CHECKPOINT
 src/memo.js        private rail: the carrier memo
-src/rules.js       R1–R15
+src/rules.js       R1–R16
 src/indexer.js     the public claim ledger and supply
 src/verify.js      client-side lineage verification
 src/solana.js      live mainnet burn reading

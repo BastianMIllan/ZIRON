@@ -128,6 +128,31 @@ export async function applyRecord(state, rec, ctx = {}) {
     return note({ ok: false, rule: 'R7', name: env.name, env, detail: `commitment ${cmx.slice(0, 12)}… is not an output of this transaction` });
   }
 
+  // R16. burn_ref is the hash of a public signature, so citing a burn proves
+  // nothing about who made it. The burner names the commitment they intend to
+  // create; a claim carrying any other commitment is somebody else's.
+  const intent = burn.intent ?? null;
+  if (!intent || !intent.cmx) {
+    return note({
+      ok: false, rule: 'R16', name: env.name, env,
+      detail: 'the burn names no commitment, so any claim on it would be unauthenticated',
+    });
+  }
+  if (intent.cmx !== cmx) {
+    return note({
+      ok: false, rule: 'R16', name: env.name, env,
+      detail: `the burner named commitment ${intent.cmx.slice(0, 12)}…, this claim carries ${cmx.slice(0, 12)}…`,
+    });
+  }
+  // The memo also names the asset; a mismatch means this burn was made for a
+  // different asset and is not spendable here.
+  if (intent.assetId && intent.assetId !== assetKey) {
+    return note({
+      ok: false, rule: 'R16', name: env.name, env,
+      detail: `the burn was made for asset ${intent.assetId.slice(0, 8)}…, not ${assetKey.slice(0, 8)}…`,
+    });
+  }
+
   // The amount the carrier is *entitled* to. The carrier's actual amount lives
   // in an encrypted memo, so this ledger cannot check it — the holder does, at
   // R6, when they walk their lineage to this claim. A burner who inflates the

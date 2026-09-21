@@ -17,7 +17,7 @@ import { webcrypto } from 'node:crypto';
 import { Ironwood, BINARY } from '../src/ironwood.js';
 import { verifyLineage } from '../src/verify.js';
 import { rebuild } from '../src/indexer.js';
-import { encode, OP } from '../src/envelope.js';
+import { encode, decode, OP } from '../src/envelope.js';
 import { encodeCarrier, padMemo, beneficiary } from '../src/memo.js';
 import { hex, unhex } from '../src/util.js';
 import { H, TAG } from '../src/hash.js';
@@ -89,6 +89,16 @@ class RealChain {
   zcash() { return { tx: async (id) => this.txs.find((t) => t.txid === id) ?? null }; }
   solana() { return { burn: async (r) => this.burns.get(r) ?? null }; }
   records() {
+    // R16: the burner names, on Solana, the commitment their claim will carry.
+    // The first claim to cite a burn fixes it here and later ones cannot move
+    // it, which is what makes a burn unstealable.
+    for (const t of this.txs) {
+      if (!t.opReturn) continue;
+      const env = decode(t.opReturn);
+      if (!env.ok || env.op !== OP.CLAIM) continue;
+      const burn = this.burns.get(hex(env.burnRef));
+      if (burn && !burn.intent?.cmx) burn.intent = { assetId: hex(env.assetId), cmx: hex(env.cmx) };
+    }
     return this.txs.filter((t) => t.opReturn).map((t) => ({
       txid: t.txid, height: t.height, index: t.index,
       confirmations: t.confirmations, opReturn: t.opReturn, outputCmx: t.outputCmx,

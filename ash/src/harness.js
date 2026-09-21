@@ -15,6 +15,7 @@ import { webcrypto } from 'node:crypto';
 import { rebuild } from './indexer.js';
 import { H, TAG } from './hash.js';
 import { hex } from './util.js';
+import { decode, OP } from './envelope.js';
 
 export const randomBytes = (n) => {
   const b = new Uint8Array(n);
@@ -46,6 +47,17 @@ export class RealChain {
   }
 
   /** @param spends nullifiers being consumed; @param outputs { address, memo } */
+  /**
+   * Record the commitment a burn may be claimed with. Immutable once set,
+   * exactly as a Solana memo is once the burn is signed.
+   */
+  bindBurn(burnRefHex, cmxHex, assetIdHex = null) {
+    const burn = this.burns.get(burnRefHex);
+    if (!burn || burn.intent?.cmx) return burn ?? null;
+    burn.intent = { assetId: assetIdHex ?? burn.intent?.assetId ?? null, cmx: cmxHex };
+    return burn;
+  }
+
   async tx({ opReturn = null, spends = [], outputs = [], confirmations = 24 } = {}) {
     this.height += 1;
     const txid = hex(randomBytes(32));
@@ -86,6 +98,11 @@ export class RealChain {
     const burn = {
       burnRef, signature: hex(signature), slot: 449_000_000 + this.burns.size,
       mint, amount, decimals, ok, finalized,
+      // What the burner committed to on Solana. Filled the first time a claim
+      // names a commitment, which stands in for the burner having chosen it
+      // before they burned; once set it does not move, so a second claimant
+      // cannot redirect the burn. See R16.
+      intent: { assetId: null, cmx: null },
     };
     this.burns.set(burnRef, burn);
     return burn;
@@ -95,6 +112,17 @@ export class RealChain {
   solana() { return { burn: async (ref) => this.burns.get(ref) ?? null }; }
 
   records() {
+    // A CLAIM names a commitment; on a real chain the burner put that same
+    // commitment in their Solana memo before burning. Callers attach the
+    // OP_RETURN after tx() returns, so the burns are resolved here, in the
+    // order the records will replay: the first claim to cite a burn fixes what
+    // it may be claimed with, and later ones cannot move it. See R16.
+    for (const t of this.txs) {
+      if (!t.opReturn) continue;
+      const env = decode(t.opReturn);
+      if (env.ok && env.op === OP.CLAIM) this.bindBurn(hex(env.burnRef), hex(env.cmx), hex(env.assetId));
+    }
+
     return this.txs.filter((t) => t.opReturn).map((t) => ({
       txid: t.txid, height: t.height, index: t.index,
       confirmations: t.confirmations, opReturn: t.opReturn, outputCmx: t.outputCmx,
