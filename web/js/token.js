@@ -30,11 +30,18 @@ try {
   const d = wanted ? assetFrom(registry, wanted) : null;
 
   if (!d) {
+    // An empty registry means this indexer found nothing in the range it read.
+    // It is not evidence that the asset does not exist somewhere on the chain,
+    // and saying otherwise would be the same overclaim the explorer avoids.
+    const scan = registry.scanned;
+    const range = scan && Number.isFinite(scan.from) && Number.isFinite(scan.to)
+      ? ` (blocks ${scan.from.toLocaleString('en-US')}–${scan.to.toLocaleString('en-US')})`
+      : '';
     $('token-status').textContent = !wanted
       ? 'No asset requested.'
       : registry.empty
-        ? 'Nothing has launched yet, so there is no asset under that identifier.'
-        : `No asset registered under ${wanted}.`;
+        ? `No asset is known under that identifier: this registry is empty${range || ', because no chain has been indexed yet'}.`
+        : `No asset registered under ${wanted} in the range indexed${range}.`;
   } else {
     show(registry, d);
   }
