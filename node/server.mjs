@@ -15,6 +15,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
+import { ClaimRelay, RelayError } from './relay.js';
 
 const ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 const INDEXER = fileURLToPath(new URL('./index-chain.mjs', import.meta.url));
@@ -45,6 +46,17 @@ const RPC_MAX_BODY = 16 * 1024;
 // pump.fun launch. Both hops are proxied so the page never needs a
 // connect-src entry, and so a metadata provider's key (if we ever move off
 // pump.fun's own IPFS route) stays server-side.
+// The claim relay. Null when no key is configured, and the route then says so
+// rather than pretending to publish.
+const RELAY = (() => {
+  try {
+    return ClaimRelay.fromEnv(process.env, { storePath: fileURLToPath(new URL('../.ziron/relay-utxo.json', import.meta.url)) });
+  } catch (e) {
+    console.log('[relay] disabled: ' + e.message);
+    return null;
+  }
+})();
+
 const PUMP_IPFS = process.env.PUMP_IPFS_URL ?? 'https://pump.fun/api/ipfs';
 const PUMP_TRADE = process.env.PUMP_TRADE_URL ?? 'https://pumpportal.fun/api/trade-local';
 const IMAGE_MAX_BODY = 6 * 1024 * 1024;
@@ -347,6 +359,40 @@ async function pumpCreateProxy(req, send) {
   }
 }
 
+/**
+ * Publish a claim for somebody. Everything this asserts is re-read from the
+ * chains — the caller's word is taken for nothing that matters.
+ */
+async function claimRoute(req, send) {
+  const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
+
+  if (!RELAY) return json(503, { error: 'This deployment has no claim relay configured.' });
+  if (!rpcAllowed(clientIp(req))) return json(429, { error: 'Too many requests.' });
+
+  let body;
+  try {
+    body = JSON.parse(await readBody(req, RPC_MAX_BODY));
+  } catch (e) {
+    return json(400, { error: 'Bad request: ' + e.message });
+  }
+
+  try {
+    const out = await RELAY.publish({
+      assetId: body.assetId,
+      burnRef: body.burnRef,
+      address: body.address,
+      signature: body.signature,
+      seed: process.env.ZCASH_RELAY_UTXO ?? null,
+    });
+    console.log(`[relay] published ${out.txid} for ${String(body.address).slice(0, 12)}… fee ${out.fee}, ${out.remaining} left`);
+    return json(200, out);
+  } catch (e) {
+    if (e instanceof RelayError) return json(e.status ?? 400, { error: e.message });
+    console.error('[relay] ' + (e && e.message));
+    return json(500, { error: 'The relay could not publish that: ' + (e?.message ?? 'unknown error') });
+  }
+}
+
 const server = createServer(async (req, res) => {
   const send = (code, headers, body) => {
     res.writeHead(code, { ...SECURITY, ...headers });
@@ -366,6 +412,11 @@ const server = createServer(async (req, res) => {
       return pumpCreateProxy(req, send);
     }
 
+    if (url.pathname === '/api/claim') {
+      if (req.method !== 'POST') return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
+      return claimRoute(req, send);
+    }
+
     if (url.pathname === '/rpc') {
       if (req.method !== 'POST') {
         return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
@@ -383,6 +434,7 @@ const server = createServer(async (req, res) => {
         uptimeSeconds: Math.round(process.uptime()),
         indexer: { ...lastIndex, running: indexing, intervalMinutes: INTERVAL_MIN },
         zcashConfigured: Boolean(process.env.ZCASH_RPC),
+        relay: RELAY ? { address: RELAY.address, ready: true } : { ready: false },
       });
       return send(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, body);
     }

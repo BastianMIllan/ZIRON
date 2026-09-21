@@ -330,7 +330,7 @@ function wirePump() {
         rows.append(dd);
       };
       row('mint', res.mint);
-      row('transaction', res.signature.slice(0, 20) + '…', 'https://solscan.io/tx/' + res.signature);
+      row('launch transaction', res.signature.slice(0, 20) + '…', 'https://solscan.io/tx/' + res.signature);
       row('on pump.fun', 'open the coin', 'https://pump.fun/coin/' + res.mint);
       out.append(rows);
 

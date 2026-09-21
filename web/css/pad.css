@@ -509,3 +509,12 @@
 }
 
 .burn-hint { margin: -4px 0 4px !important; font: 400 11.5px/1.65 var(--sans); color: var(--mute-2); }
+
+.burn-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 0; }
+.burn-actions .btn { margin-right: 0; }
+.burn-status.ok { color: var(--gold); }
+
+@media (max-width: 560px) {
+  .burn-actions { flex-direction: column; }
+  .burn-actions .btn { width: 100%; justify-content: center; }
+}

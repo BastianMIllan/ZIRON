@@ -21,6 +21,10 @@ import { hex, unhex, b58, units } from '../../ash/src/util.js';
 import { taddrToHash160 } from '../../ash/src/taddr.js';
 import { encode, OP } from '../../ash/src/envelope.js';
 
+/** Where a human goes to see a transaction for themselves. */
+export const solanaTx = (sig) => `https://solscan.io/tx/${sig}`;
+export const zcashTx = (txid) => `https://blockchair.com/zcash/transaction/${txid}`;
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -30,6 +34,17 @@ const el = (tag, cls, text) => {
 
 /** A mainnet t1 address, shape only — the checksum is verified separately. */
 const TADDR_RE = /^t1[1-9A-HJ-NP-Za-km-z]{33}$/;
+
+/** A link to the claim on Zcash, which is the proof it happened. */
+function zcashLink(txid) {
+  const a = document.createElement('a');
+  a.className = 'btn btn-primary';
+  a.href = zcashTx(txid);
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.textContent = 'View the claim on Zcash';
+  return a;
+}
 
 /** Burns this browser knows about and has not seen claimed. */
 const PENDING = 'ziron.pending';
@@ -126,7 +141,7 @@ export function mountBurn(host, asset) {
       }
       dl.append(dd);
     };
-    row('signature', entry.signature.slice(0, 24) + '…', 'https://solscan.io/tx/' + entry.signature);
+    row('burn on Solana', entry.signature.slice(0, 24) + '…', solanaTx(entry.signature));
     row('burn_ref', entry.burnRef);
     row('credited to', entry.address);
     box.append(dl);
@@ -134,6 +149,46 @@ export function mountBurn(host, asset) {
     box.append(el('p', '', 'The claim record that credits you, ready to publish on Zcash:'));
     const cmd = el('pre', 'burn-cmd', entry.record ?? '(building…)');
     box.append(cmd);
+
+    const actions = el('div', 'burn-actions');
+
+    const publish = el('button', 'btn btn-primary', 'Publish my claim');
+    publish.type = 'button';
+    const pstatus = el('p', 'burn-status');
+
+    publish.addEventListener('click', async () => {
+      publish.disabled = true;
+      pstatus.className = 'burn-status';
+      pstatus.textContent = 'Publishing to Zcash…';
+      try {
+        const res = await fetch('/api/claim', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            assetId: entry.assetId,
+            burnRef: entry.burnRef,
+            address: entry.address,
+            signature: entry.signature,
+          }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error ?? `the relay answered ${res.status}`);
+
+        entry.claimTxid = out.txid;
+        try {
+          const all = pendingBurns().map((b) => (b.signature === entry.signature ? entry : b));
+          localStorage.setItem('ziron.pending', JSON.stringify(all));
+        } catch { /* storage blocked; the link is on screen */ }
+
+        pstatus.className = 'burn-status ok';
+        pstatus.textContent = out.already ? 'Already on Zcash.' : 'Published.';
+        actions.replaceChildren(zcashLink(out.txid));
+      } catch (e) {
+        publish.disabled = false;
+        pstatus.className = 'burn-status err';
+        pstatus.textContent = e.message;
+      }
+    });
 
     const copy = el('button', 'btn btn-ghost', 'Copy record');
     copy.type = 'button';
@@ -144,7 +199,10 @@ export function mountBurn(host, asset) {
         setTimeout(() => { copy.textContent = 'Copy record'; }, 1200);
       } catch { /* the text is selectable anyway */ }
     });
-    box.append(copy);
+
+    if (entry.claimTxid) actions.append(zcashLink(entry.claimTxid));
+    else actions.append(publish, copy);
+    box.append(actions, pstatus);
 
     box.append(note('This record goes in one OP_RETURN on Zcash. It names your address, so whoever '
       + 'publishes it cannot redirect the credit — they can only publish it or not. '
