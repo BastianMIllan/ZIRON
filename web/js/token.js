@@ -155,11 +155,6 @@ try {
 
     $('stat-zec').textContent = registry.tip ? registry.tip.toLocaleString('en-US') : '—';
 
-    const chip = document.getElementById('chip-mode');
-    if (chip) {
-      chip.textContent = 'REGISTERED';
-      chip.title = 'This asset was read from a GENESIS record found on Zcash by the $ZIRON indexer.';
-    }
     const prov = node('p', 'privacy-note tk-note', provenance(registry));
     $('token-view').append(prov);
     paintIcons();

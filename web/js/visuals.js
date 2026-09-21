@@ -22,7 +22,10 @@ let paused = reducedMotion.matches;
 const world = createPixelWorld({ hero, image: hero.querySelector('.hero-landscape'), paused });
 let syncSealMotion = () => {};
 
+// The pause control was removed from the header. Reduced motion is still
+// honoured through the media query below, which is the accessible part.
 function updateMotionButton() {
+  if (!motionButton) return;
   const label = paused ? 'Play artwork animation' : 'Pause artwork animation';
   motionButton.setAttribute('aria-label', label);
   motionButton.setAttribute('aria-pressed', String(paused));
@@ -36,7 +39,7 @@ function setMotion(value) {
   updateMotionButton();
   syncSealMotion();
 }
-motionButton.addEventListener('click', () => setMotion(!paused));
+motionButton?.addEventListener('click', () => setMotion(!paused));
 reducedMotion.addEventListener('change', (event) => setMotion(event.matches));
 
 // The stepped perimeter is geometry, so its thickness and notches catch the light.

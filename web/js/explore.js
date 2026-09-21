@@ -181,16 +181,6 @@ function render() {
   setTotal('stat-burned', reg.totals.burned, commonScale(reg.assets, 'mintDecimals'), 'Solana mint');
   setTotal('stat-issued', reg.totals.issued, commonScale(reg.assets, 'decimals'), 'asset');
 
-  // The badge is what the registry says, not a constant baked into the HTML.
-  const chip = $('chip-mode');
-  if (chip) {
-    const n = reg.totals.assets;
-    chip.textContent = reg.empty ? 'NO DEPLOYMENT' : `${n} ASSET${n === 1 ? '' : 'S'}`;
-    chip.title = reg.empty
-      ? 'Built from real chains by the $ZIRON indexer. No $ZIRON record was found in the range it scanned.'
-      : `Built from real chains by the $ZIRON indexer. ${n} registered asset${n === 1 ? '' : 's'} in the range it scanned.`;
-    if (!reg.ok) { chip.textContent = 'INDEX OFFLINE'; chip.title = reg.reason; }
-  }
   if (!reg.ok) for (const id of ['stat-assets', 'stat-claims', 'stat-burned', 'stat-issued']) $(id).textContent = '--';
   $('pad-status').textContent = provenance(reg);
   $('pad-toolbar').hidden = reg.empty;
@@ -224,8 +214,9 @@ function showCreate(open) {
   document.querySelector('.pad-footer').inert = open;
   const nav = document.getElementById('mobile-nav');
   if (nav) nav.inert = open;
-  if (open) $('launch-mint').focus();
-  else returnFocus?.focus();
+  if (open) $('close-create').focus({ preventScroll: true });
+  else if (returnFocus?.isConnected && returnFocus !== document.body) returnFocus.focus({ preventScroll: true });
+  else $('open-create').focus({ preventScroll: true });
 }
 
 /** The two ways in: create a coin, or register one that already exists. */
@@ -354,7 +345,8 @@ function wireCreate() {
     if ($('create-modal').hidden) return;
     if (e.key === 'Escape') openCreate(false);
     if (e.key === 'Tab') {
-      const controls = [...$('create-modal').querySelectorAll('button, input, a[href]')].filter(el => !el.disabled);
+      const controls = [...$('create-modal').querySelectorAll('button, input, textarea, select, a[href]')]
+        .filter(el => !el.disabled && el.getClientRects().length > 0);
       const first = controls[0], last = controls.at(-1);
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }

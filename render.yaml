@@ -31,16 +31,15 @@ services:
       # Reached only by node/server.mjs, never by the browser: the public
       # mainnet endpoint 403s anything carrying an Origin header.
       #
-      # sync: false means the value lives in the Render dashboard and NOT in
-      # this file. The provider key sits in the URL path, so committing it here
-      # would publish it to anyone who can read the repository.
+      # Public and rate-limited, but it answers. It is the primary because the
+      # paid endpoint is out of credits; swap the two when that changes.
       - key: SOLANA_RPC
-        sync: false
-      # Used when the primary answers 429 or 5xx, including a paid endpoint
-      # that has run out of credits. Public, rate-limited, and good enough to
-      # keep the pad readable rather than broken.
-      - key: SOLANA_RPC_FALLBACK
         value: https://solana-rpc.publicnode.com
+      # Tried when the primary answers 429 or 5xx. sync: false keeps the value
+      # in the Render dashboard and out of this file — the provider key sits in
+      # the URL path, so committing it would publish it with the repository.
+      - key: SOLANA_RPC_FALLBACK
+        sync: false
       # Milliseconds between Solana calls, to stay under a public endpoint's
       # rate limit rather than getting throttled into a partial scan.
       - key: SOLANA_PACE
