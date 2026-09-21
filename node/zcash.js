@@ -24,6 +24,15 @@ const RPC_RETRIES = 2;
  */
 const retryable = (e) => /timeout|aborted|429|rate|ETIMEDOUT|ECONNRESET|fetch failed|socket/i.test(e?.message ?? '');
 
+/**
+ * Minimum gap between calls to the node.
+ *
+ * Measured, not guessed: three calls twelve seconds apart all succeed, three
+ * calls back to back give one success and two 429s. Retrying a burst does not
+ * help, because the burst is the problem. So calls queue and are spaced.
+ */
+const MIN_INTERVAL_MS = Number(process.env.ZCASH_PACE ?? 9000);
+
 export class ZcashRpcError extends Error {
   constructor(message, code = null) {
     super(message);
@@ -33,11 +42,26 @@ export class ZcashRpcError extends Error {
 }
 
 export class ZcashNode {
-  constructor(url, { key = null } = {}) {
+  constructor(url, { key = null, minIntervalMs = MIN_INTERVAL_MS } = {}) {
     if (!url) throw new Error('ZcashNode needs an RPC url');
     this.url = url;
     this.key = key;
     this.id = 0;
+    this.minIntervalMs = minIntervalMs;
+    this._chain = Promise.resolve();
+    this._last = 0;
+  }
+
+  /** Serialise and space requests, so a burst never becomes a 429. */
+  _pace() {
+    if (!this.minIntervalMs) return Promise.resolve();
+    const run = async () => {
+      const wait = this.minIntervalMs - (Date.now() - this._last);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      this._last = Date.now();
+    };
+    this._chain = this._chain.then(run, run);
+    return this._chain;
   }
 
   async call(method, params = [], { retries = RPC_RETRIES } = {}) {
@@ -48,6 +72,7 @@ export class ZcashNode {
         // is not spent losing the same race again.
         await new Promise((r) => setTimeout(r, Math.min(6_000, 2_500 * attempt)));
       }
+      await this._pace();
       let res;
       try {
         res = await fetch(this.url, {
