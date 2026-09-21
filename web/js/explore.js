@@ -272,6 +272,38 @@ function wireTabs() {
   });
 }
 
+/**
+ * Ask the relay to register, then keep asking until it is finished.
+ *
+ * Publishing needs several calls to a node that answers about three per
+ * window, so it can take longer than any single request should wait. The
+ * relay starts the work and reports 202 until it has an answer; registration
+ * is idempotent per mint, so asking repeatedly never publishes twice.
+ */
+async function registerAndWait(body, onWait, { timeoutMs = 180_000 } = {}) {
+  const started = Date.now();
+  for (;;) {
+    const r = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const out = await r.json().catch(() => ({}));
+
+    if (r.status === 202) {
+      const waited = Math.round((Date.now() - started) / 1000);
+      if (Date.now() - started > timeoutMs) {
+        throw new Error('The relay is still publishing this. It is not lost — reload in a minute and it will be here.');
+      }
+      onWait?.(waited);
+      await new Promise((r2) => setTimeout(r2, 4000));
+      continue;
+    }
+    if (!r.ok) throw new Error(out.error ?? `the relay answered ${r.status}`);
+    return out;
+  }
+}
+
 const STEP_COPY = {
   metadata: 'Uploading the image and metadata…',
   confirming: 'Waiting for Solana to confirm the launch…',
@@ -419,13 +451,10 @@ function wirePump() {
         regStatus.className = 'launch-status';
         regStatus.textContent = 'Registering it on Zcash…';
         try {
-          const r = await fetch('/api/register', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ mint: res.mint, symbol, decimals: PUMP_DECIMALS, rateNum: 1, rateDen: 1 }),
-          });
-          const done = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(done.error ?? `the relay answered ${r.status}`);
+          const done = await registerAndWait(
+            { mint: res.mint, symbol, decimals: PUMP_DECIMALS, rateNum: 1, rateDen: 1 },
+            (n) => { regStatus.textContent = `Publishing the GENESIS record on Zcash… (${n}s)`; },
+          );
 
           // Keep what we just published, so the asset's page works now rather
           // than in twelve minutes when the indexer catches up.
@@ -526,19 +555,13 @@ function wireCreate() {
         regStatus.className = 'launch-status';
         regStatus.textContent = 'Publishing the GENESIS record on Zcash…';
         try {
-          const r = await fetch('/api/register', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              mint: spec.mintB58,
-              symbol: spec.symbol,
-              decimals: spec.decimals,
-              rateNum: spec.rateNum,
-              rateDen: spec.rateDen,
-            }),
-          });
-          const done = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(done.error ?? `the relay answered ${r.status}`);
+          const done = await registerAndWait(
+            {
+              mint: spec.mintB58, symbol: spec.symbol, decimals: spec.decimals,
+              rateNum: spec.rateNum, rateDen: spec.rateDen,
+            },
+            (n) => { regStatus.textContent = `Publishing the GENESIS record on Zcash… (${n}s)`; },
+          );
           regStatus.className = 'launch-status ok';
           regStatus.textContent = done.already ? 'Already registered.' : 'Registered on Zcash.';
           const a = node('a', 'btn btn-primary', 'View the registration on Zcash');

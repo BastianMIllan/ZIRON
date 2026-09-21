@@ -395,6 +395,16 @@ async function zcashTxRoute(url, send) {
   }
 }
 
+/**
+ * Registrations in flight, keyed by mint.
+ *
+ * Publishing needs three calls to a node that allows about three per window,
+ * so the work can outlast any proxy's patience. The request therefore starts
+ * the job and returns immediately; the client asks again until it is done.
+ * Registration is idempotent per mint, so asking twice never publishes twice.
+ */
+const REGISTERING = new Map();
+
 /** Register a Solana mint as an asset by publishing a GENESIS on Zcash. */
 async function registerRoute(req, send) {
   const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
@@ -409,23 +419,42 @@ async function registerRoute(req, send) {
     return json(400, { error: 'Bad request: ' + e.message });
   }
 
-  try {
-    const out = await RELAY.register({
-      mint: body.mint,
-      symbol: body.symbol,
-      decimals: Number.isInteger(body.decimals) ? body.decimals : undefined,
-      rateNum: Number.isInteger(body.rateNum) ? body.rateNum : 1,
-      rateDen: Number.isInteger(body.rateDen) ? body.rateDen : 1,
-      sealed: Boolean(body.sealed),
-      seed: process.env.ZCASH_RELAY_UTXO ?? null,
-    });
-    console.log(`[relay] registered ${out.mint} as ${out.symbol || '(no ticker)'} in ${out.txid}, ${out.remaining} left`);
-    return json(200, out);
-  } catch (e) {
-    if (e instanceof RelayError) return json(e.status ?? 400, { error: e.message });
-    console.error('[relay] ' + (e && e.message));
-    return json(500, { error: 'The relay could not register that: ' + (e?.message ?? 'unknown error') });
+  const mint = String(body.mint ?? '').trim();
+  if (!mint) return json(400, { error: 'a mint is required' });
+
+  const existing = REGISTERING.get(mint);
+  if (existing) {
+    if (existing.state === 'working') return json(202, { state: 'working', mint });
+    REGISTERING.delete(mint);
+    if (existing.state === 'done') return json(200, existing.result);
+    return json(existing.status ?? 500, { error: existing.error });
   }
+
+  const job = { state: 'working' };
+  REGISTERING.set(mint, job);
+
+  RELAY.register({
+    mint,
+    symbol: body.symbol,
+    decimals: Number.isInteger(body.decimals) ? body.decimals : undefined,
+    rateNum: Number.isInteger(body.rateNum) ? body.rateNum : 1,
+    rateDen: Number.isInteger(body.rateDen) ? body.rateDen : 1,
+    sealed: Boolean(body.sealed),
+    seed: process.env.ZCASH_RELAY_UTXO ?? null,
+  }).then((out) => {
+    console.log(`[relay] registered ${out.mint} as ${out.symbol || '(no ticker)'} in ${out.txid}`);
+    Object.assign(job, { state: 'done', result: out });
+  }).catch((e) => {
+    const isRelay = e instanceof RelayError;
+    if (!isRelay) console.error('[relay] ' + (e && e.message));
+    Object.assign(job, {
+      state: 'failed',
+      status: isRelay ? (e.status ?? 400) : 500,
+      error: isRelay ? e.message : 'The relay could not register that: ' + (e?.message ?? 'unknown error'),
+    });
+  });
+
+  return json(202, { state: 'working', mint });
 }
 
 /**
