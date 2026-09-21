@@ -1,7 +1,7 @@
 import { createDemo, refreshModel, simulateBurn, claimNext } from './model.js';
 import { createTerm } from './term.js';
 import { registerCommands } from './commands.js';
-import { render, renderAnatomy, initAnatomy, initAttacks, initHolder, initPipeline, initLaunchpad, renderLaunchpad } from './ui.js';
+import { render, renderAnatomy, initAnatomy, initAttacks, initHolder, initPipeline } from './ui.js';
 
 const $ = id => document.getElementById(id);
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -31,7 +31,6 @@ async function start() {
       app.busy = false;
       buttons.forEach(b => { b.disabled = false; });
       render(app);
-      renderLaunchpad(app);
     }
   };
   const term = createTerm({
@@ -42,7 +41,6 @@ async function start() {
   term.head('ASH//1');
   term.print('Public claim ledger and private lineage verifier. Simulated chains; shared protocol modules.', 't-dim');
   initAnatomy(app);
-  initLaunchpad(app);
   initAttacks(app);
   await initHolder(app);
   initPipeline();
@@ -73,11 +71,17 @@ document.querySelectorAll('[data-scroll]').forEach(el => {
 const tickClock = () => { $('stat-clock').textContent = new Date().toISOString().slice(11, 19); };
 tickClock();
 setInterval(tickClock, 1000);
-const navLinks = [...document.querySelectorAll('.hud-nav a')];
+// Only in-page anchors take part in scroll-spy. The nav also carries links to
+// other pages now, and treating those as selectors throws.
+const navLinks = [...document.querySelectorAll('.hud-nav a')]
+  .filter(link => (link.getAttribute('href') || '').startsWith('#'));
 const navSections = navLinks.map(link => document.querySelector(link.getAttribute('href')));
 function updateNavigation() {
+  if (!navLinks.length) return;
   let active = 0;
-  navSections.forEach((section, index) => { if (section.getBoundingClientRect().top <= innerHeight * .35) active = index; });
+  navSections.forEach((section, index) => {
+    if (section && section.getBoundingClientRect().top <= innerHeight * .35) active = index;
+  });
   navLinks.forEach((link, index) => {
     link.classList.toggle('active', index === active);
     if (index === active) link.setAttribute('aria-current', 'location');

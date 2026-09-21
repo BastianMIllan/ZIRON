@@ -1,13 +1,28 @@
 {
-  "name": "wax",
+  "name": "ash-explorer",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "sealed assets on zcash — single-use seals over transparent anchors, fed by solana burns",
+  "description": "ASH protocol explorer - burn-anchored shielded assets on Zcash",
   "scripts": {
-    "dev": "node node/serve.mjs",
-    "rebuild": "node node/wax.js rebuild",
-    "rules": "node node/wax.js rules",
-    "hexdump": "node node/wax.js hexdump"
+    "build:visuals": "esbuild web/js/visuals.js --bundle --minify --format=esm --outfile=web/js/visuals.bundle.js",
+    "build:app": "esbuild web/js/app.js --bundle --minify --format=esm --outfile=web/js/app.bundle.js",
+    "build": "npm run build:app && npm run build:visuals && npm run build:explore && npm run build:token",
+    "dev": "node node/dev.mjs",
+    "demo": "node ash/bin/ash.mjs demo",
+    "rebuild": "node node/ash-rebuild.mjs",
+    "rules": "node ash/bin/ash.mjs rules",
+    "hexdump": "node ash/bin/ash.mjs bytes",
+    "test": "node --test ash/test/protocol.test.mjs test/frontend.test.mjs",
+    "legacy:rebuild": "node node/wax.js rebuild",
+    "build:explore": "esbuild web/js/explore.js --bundle --minify --format=esm --outfile=web/js/explore.bundle.js",
+    "build:token": "esbuild web/js/token.js --bundle --minify --format=esm --outfile=web/js/token.bundle.js"
+  },
+  "dependencies": {
+    "lucide": "1.47.0",
+    "three": "0.186.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

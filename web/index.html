@@ -3,200 +3,87 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ASH - shielded assets on Zcash</title>
-<meta name="description" content="Burn on Solana. Hold a shielded note on Zcash. ASH protocol explorer with public issuance and client-side lineage verification. Simulated chains, no mainnet deployment.">
+<title>ASH — private assets on Zcash</title>
+<meta name="description" content="A launchpad for private assets. Burn any Solana token, hold it as a shielded note on Zcash. Browse every launch, or register your own mint in one record.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/wax.css">
 <link rel="stylesheet" href="css/motion.css">
 <link rel="stylesheet" href="css/ash.css">
-<link rel="preload" as="image" href="assets/ember-horizon.png">
+<link rel="stylesheet" href="css/pad.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23080909'/%3E%3Cpath d='M8 24V12h4V8h8v4h4v12h-4v-6h-8v6zm4-10h8v-2h-8z' fill='%23ff742b'/%3E%3C/svg%3E">
 </head>
-<body>
+<body class="pad-body">
+
 <header class="hud" id="hud">
-  <a class="hud-mark" href="#top"><span class="seal-glyph" aria-hidden="true"></span><span>ASH<em> / PROTOCOL</em></span></a>
+  <a class="hud-mark" href="./"><span class="seal-glyph" aria-hidden="true"></span><span>ASH<em> / PAD</em></span></a>
   <nav class="hud-nav" aria-label="Main navigation">
-    <a href="#what" class="active">What it is</a><a href="#different">Why it differs</a><a href="#launchpad">Launchpad</a><a href="#ledger">Explorer</a><a href="#forgery">Attack lab</a><a href="#spec">Spec</a>
+    <a href="./" class="active">Explore</a>
+    <a href="protocol.html">How it works</a>
+    <a href="protocol.html#forgery">Attack lab</a>
+    <a href="protocol.html#spec">Spec</a>
   </nav>
   <div class="hud-stats">
-    <span class="chip chip-sim" id="chip-mode" title="No mainnet deployment. Both chains and Ironwood cryptography are simulated; the ASH codec, indexer and verifier are shared with the CLI.">SIM</span>
-    <span class="stat"><em>ZEC</em><b id="stat-zec">--</b></span><span class="stat"><em>SOL</em><b id="stat-sol">--</b></span>
-    <span class="stat stat-clock"><em>UTC</em><b id="stat-clock">--</b></span>
+    <span class="chip chip-sim" title="No mainnet deployment. Both chains are simulated; the ASH codec, indexer, verifier and Ironwood cryptography are the real implementation.">SIM</span>
+    <span class="stat"><em>ZEC</em><b id="stat-zec">--</b></span>
+    <span class="stat"><em>SOL</em><b id="stat-sol">--</b></span>
   </div>
 </header>
-<main>
-<section class="deck" id="top">
-  <div class="hero" id="hero">
-    <img class="hero-landscape" src="assets/ember-horizon.png" alt="" fetchpriority="high" width="1536" height="1024">
-    <div class="hero-topline"><span><i class="signal-square"></i> SHIELDED ASSETS ON ZCASH</span><span>VOL. 001 / IRONWOOD</span></div>
-    <div class="hero-copy">
-      <h1 class="wordmark">ASH<span>.</span></h1>
-      <p class="tagline">Burn publicly.<br> Hold privately.</p>
-      <p class="lede">From a burn on Solana to a shielded note on Zcash.<br>The fire is public. Where the ash lands is not.</p>
-      <div class="cta">
-        <button class="btn btn-primary" data-scroll="#ledger">Explore the ledger <i data-icon="arrow-up-right"></i></button>
-        <button class="btn btn-ghost" data-scroll="#holder">Verify a lineage <i data-icon="arrow-up-right"></i></button>
+
+<main class="pad">
+
+  <!-- ── the pitch, kept to two lines ─────────────────────────────── -->
+  <section class="pad-hero">
+    <div>
+      <h1>Burn it on Solana.<br>Hold it where nobody can see.</h1>
+      <p>Every Solana wallet is a public page. ASH is the door out: destroy a token on Solana, hold it as a shielded note on Zcash. Any mint can launch, without asking anyone.</p>
+      <div class="pad-hero-cta">
+        <button class="btn btn-primary" id="open-create"><i data-icon="plus"></i> Launch a token</button>
+        <a class="btn btn-ghost" href="protocol.html">How it works <i data-icon="arrow-up-right"></i></a>
       </div>
     </div>
-    <div class="seal-stage" id="seal-stage">
-      <img class="seal-fallback" src="assets/ash-note.png" alt="ASH shielded note: a glowing pixel-art monolith in an ivory stamp" width="1254" height="1254">
-      <canvas id="seal-canvas" aria-label="Rotating ASH shielded-note artwork" role="img"></canvas>
-      <div class="seal-caption"><span><i class="signal-square"></i> ASH / 001</span><span>SHIELDED NOTE</span></div>
+    <dl class="pad-stats">
+      <div><dt>assets launched</dt><dd id="stat-assets">--</dd></div>
+      <div><dt>burns claimed</dt><dd id="stat-claims">--</dd></div>
+      <div><dt>destroyed on Solana</dt><dd id="stat-burned">--</dd></div>
+      <div><dt>issued on Zcash</dt><dd id="stat-issued">--</dd></div>
+    </dl>
+  </section>
+
+  <!-- ── the explorer ─────────────────────────────────────────────── -->
+  <section class="pad-toolbar">
+    <label class="pad-search">
+      <i data-icon="search" aria-hidden="true"></i>
+      <input id="pad-search" type="search" placeholder="Search ticker, name, asset_id or Solana mint" spellcheck="false" autocomplete="off" aria-label="Search assets">
+    </label>
+    <div class="seg" id="pad-sort" role="tablist" aria-label="Sort">
+      <button type="button" data-sort="issued" aria-selected="true">Issued</button>
+      <button type="button" data-sort="claims" aria-selected="false">Claims</button>
+      <button type="button" data-sort="new" aria-selected="false">Newest</button>
     </div>
-    <div class="hero-footer">
-      <span>SUPPLY IS DESTRUCTION. EVERYTHING AFTER IT IS YOURS.</span>
-      <span class="hero-coordinate">62-BYTE CLAIM / TWO CHAINS / NO MINTER</span>
-      <button class="icon-button" id="motion-toggle" aria-label="Pause artwork animation" title="Pause artwork animation" aria-pressed="false"><i data-icon="pause"></i></button>
-    </div>
-  </div>
-  <div class="protocol-strip">
-    <span class="route"><i class="route-dot sol-dot"></i> BURN ON SOLANA <i data-icon="arrow-right"></i> <i class="route-dot"></i> HOLD ON ZCASH</span>
-    <span><b>01</b> burn. <b>01</b> claim. <b>15</b> rules.</span>
-    <a href="#mechanism">The mechanism <i data-icon="arrow-down"></i></a>
-  </div>
-  <div class="console-heading" id="ledger">
-    <div><span class="section-kicker">PUBLIC RAIL</span><h2>Claim explorer<span class="live-dot"></span></h2></div>
-    <div class="console-actions">
-      <span class="simulation-label">SIMULATED CHAINS / REAL VERIFIER</span>
-      <button class="icon-button" data-action="rebuild" aria-label="Rebuild ledger" title="Rebuild ledger"><i data-icon="rotate-ccw"></i></button>
-      <button class="icon-button" data-cmd="help" aria-label="Open terminal" title="Open terminal"><i data-icon="terminal"></i></button>
-    </div>
-  </div>
-  <div class="explorer-toolbar">
-    <span>MEME <code id="asset-id">...</code></span>
-    <div><button class="btn btn-ghost" data-action="burn"><i data-icon="plus"></i> Simulate burn</button>
-    <button class="btn btn-primary" data-action="claim" id="claim-next"><i data-icon="arrow-right"></i> Claim next burn</button></div>
-  </div>
-  <p class="explorer-status" id="explorer-status" role="status">Loading ASH protocol...</p>
-  <div class="console">
-    <section class="panel panel-sol" aria-labelledby="h-burns">
-      <header class="panel-head"><h2 id="h-burns"><span class="panel-number">01</span> Burn feed<em>solana</em></h2><span class="led led-sol"></span></header>
-      <div class="panel-cols panel-cols-burn"><span>slot</span><span>signature</span><span>amount</span><span>claim</span></div>
-      <div class="rows" id="feed-burns" role="log" aria-live="off"></div><footer class="panel-foot" id="foot-burns">--</footer>
-    </section>
-    <section class="panel panel-zec" aria-labelledby="h-ledger">
-      <header class="panel-head"><h2 id="h-ledger"><span class="panel-number">02</span> Public records<em>zcash</em></h2><span class="led led-zec"></span></header>
-      <div class="panel-cols panel-cols-ledger"><span>height</span><span>op</span><span>issued</span><span>record</span><span>verdict</span></div>
-      <div class="rows" id="feed-ledger" role="log" aria-live="off"></div><footer class="panel-foot" id="foot-ledger">--</footer>
-    </section>
-    <section class="panel panel-state" aria-labelledby="h-state">
-      <header class="panel-head"><h2 id="h-state"><span class="panel-number">03</span> Public issuance</h2><span class="led"></span></header>
-      <div class="state-body">
-        <div class="gauge" role="img" aria-label="Claimed and unclaimed Solana burns">
-          <div class="gauge-bar"><span class="g g-live" id="g-live"></span><span class="g g-unclaimed" id="g-unclaimed"></span></div>
-          <div class="gauge-key"><span><i class="k k-live"></i>claimed burns</span><span><i class="k k-unclaimed"></i>unclaimed burns</span></div>
-        </div>
-        <dl class="figures">
-          <div><dt>burned on Solana</dt><dd id="fig-burned">--</dd></div>
-          <div><dt>burns matched to claims</dt><dd id="fig-matched">--</dd></div>
-          <div class="hero-figure"><dt>total ever issued</dt><dd id="fig-supply">--</dd></div>
-          <div><dt>unclaimed burn units</dt><dd id="fig-unclaimed">--</dd></div>
-          <div><dt>accepted claims</dt><dd id="fig-claims">--</dd></div>
-          <div><dt>genesis rate</dt><dd id="fig-rate">--</dd></div>
-        </dl>
-        <div class="invariant" id="invariant"><span class="inv-led"></span><code>issued = sum(floor(burn &times; rate))</code><b id="inv-verdict">CHECKING</b></div>
-        <div class="rootbox"><span class="rootbox-label">claim root <em id="root-height"></em></span>
-          <button class="root" id="state-root" title="Copy claim root" aria-label="Copy claim root">...</button>
-          <span class="rootbox-note" id="root-note">Merkle over accepted claims</span>
-        </div>
-        <p class="privacy-note">Balances and circulating supply are not observable from this ledger.</p>
-      </div>
-    </section>
-  </div>
-  <div class="ticker" id="ticker"><div class="ticker-track" id="ticker-track"></div></div>
-</section>
+    <button class="btn btn-primary pad-create" id="open-create-2"><i data-icon="plus"></i> Create</button>
+  </section>
 
-<section class="band" id="what">
-  <div class="band-head">
-    <span class="band-index">01</span>
-    <h2>What this is</h2>
-    <p>Every Solana wallet is a public page. Anyone with your address can see what you hold, what you paid, and watch you sell in real time. ASH is the door out of that, and it is open to any token.</p>
-  </div>
-  <div class="claims">
-    <article>
-      <h4>Burn</h4>
-      <p>You destroy your tokens on Solana. Public, permanent, and anyone can add up every burn ever made. This is the only thing about your position that stays visible.</p>
-    </article>
-    <article>
-      <h4>Claim</h4>
-      <p>You publish one 62-byte record on Zcash and mint yourself a shielded note worth the same amount. You do this yourself. There is no minter to trust, nobody who can redirect it and nobody who can refuse you.</p>
-    </article>
-    <article>
-      <h4>Hold</h4>
-      <p>Your balance now lives inside Zcash&rsquo;s shielded pool. Not obscured, not mixed &mdash; cryptographically invisible. Sending it is spending it, which Zcash permits exactly once.</p>
-    </article>
-    <article>
-      <h4>Prove</h4>
-      <p>Your note carries the previous owner&rsquo;s viewing key, which opens exactly one already-spent note. A buyer walks that chain back to the original burn themselves. No server, no index, no trust.</p>
-    </article>
-  </div>
-  <div class="honesty" style="border-color:rgba(120,200,160,.28);background:rgba(120,200,160,.05)">
-    <h3>The split that makes it work</h3>
-    <p><b>Public:</b> that a burn happened, for how much, and the total ever issued. Anyone can compute supply exactly, from two public chains, without permission.
-       <b>Private:</b> who holds what, every amount in circulation, and every whole transfer &mdash; which publishes nothing at all.
-       Supply is auditable. Ownership is not. That combination is the product.</p>
-  </div>
-</section>
+  <p class="explorer-status" id="pad-status" role="status">Loading the registry…</p>
 
-<section class="band band-alt" id="different">
-  <div class="band-head">
-    <span class="band-index">02</span>
-    <h2>Why this is not another inscription</h2>
-    <p>Other attempts write the asset onto Zcash&rsquo;s <em>transparent</em> chain and have an indexer decide, by convention, which of two conflicting records counts. That is a database pretending to be a chain &mdash; on the one chain whose entire purpose is that nobody can read it. ASH puts the asset <em>inside</em> the shielded pool.</p>
-  </div>
-  <div class="table-wrap">
-    <table class="diff">
-      <thead><tr><th></th><th>Inscription-as-NFT</th><th>ASH</th></tr></thead>
-      <tbody>
-        <tr><th>Where the asset lives</th><td data-label="Inscription-as-NFT">A transparent inscription, in public</td><td data-label="ASH">A shielded Ironwood note</td></tr>
-        <tr><th>Double-spend</th><td data-label="Inscription-as-NFT">Indexer convention, first seen wins</td><td data-label="ASH">The nullifier set &mdash; consensus, not convention</td></tr>
-        <tr><th>Transfers</th><td data-label="Inscription-as-NFT">Undefined; the record sits where it landed</td><td data-label="ASH">Spend the note; a whole transfer leaves <b>no public trace</b></td></tr>
-        <tr><th>Amounts</th><td data-label="Inscription-as-NFT">Public</td><td data-label="ASH">Inside an encrypted memo</td></tr>
-        <tr><th>Supply</th><td data-label="Inscription-as-NFT">Trust the indexer</td><td data-label="ASH">Computable exactly by anyone, from two public chains</td></tr>
-        <tr><th>Who verifies</th><td data-label="Inscription-as-NFT">A server you have to believe</td><td data-label="ASH">You do, over your own history, in time proportional to your own hops</td></tr>
-        <tr><th>Issuance</th><td data-label="Inscription-as-NFT">A minter key</td><td data-label="ASH">Destruction. There is no issuer key in the design</td></tr>
-        <tr><th>Who can launch</th><td data-label="Inscription-as-NFT">Whoever runs it</td><td data-label="ASH">Anyone, for any Solana mint, without asking</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="speclayout" style="margin-top:14px">
-    <article class="speccard">
-      <h3>The structural bet</h3>
-      <p>Since <b>NU6.3</b> (July 2026) new shielded value on Zcash lives in the <b>Ironwood</b> pool. Each of its actions carries exactly one spend and one output, and a created note&rsquo;s <code>rho</code> is the nullifier of the note spent beside it.</p>
-      <p>So <em>the note that replaced this note</em> is fixed by the circuit. Not by an indexer, not by first-seen, not by anyone&rsquo;s convention. That single property is what lets an asset live in the shielded pool at all.</p>
-    </article>
-    <article class="speccard">
-      <h3>A launchpad, not a token</h3>
-      <p>Registration is permissionless: publish one record naming any Solana mint, fix an issuance rate, and that token has a private form. No gate, no allowlist, no approval.</p>
-      <p>Two people may register the same mint. They become different assets with separate supplies, and inflating one never touches the other. The earliest registration is canonical for discovery, so register before you announce.</p>
-    </article>
-    <article class="speccard">
-      <h3>Fifteen numbered rules</h3>
-      <p>Every rejection cites one. A protocol whose failure modes are unnamed is one whose failure modes are unaudited &mdash; when two verifiers disagree, the argument has to be about a number.</p>
-      <p>The attack lab below runs six of them against a live ledger and shows the public verdict and the buyer&rsquo;s verdict separately, because they check different things.</p>
-    </article>
-  </div>
-</section>
+  <section class="pad-grid" id="pad-grid" aria-label="Launched assets"></section>
+  <p class="pad-empty" id="pad-empty" hidden>Nothing matches that search.</p>
 
-<section class="band" id="launchpad">
-  <div class="band-head">
-    <span class="band-index">03</span>
-    <h2>Launchpad</h2>
-    <p>Registration is permissionless. Publish one record naming any Solana mint, fix an issuance rate, and that token has a private form on Zcash. No gate, no allowlist, nobody to ask.</p>
-  </div>
+  <p class="privacy-note pad-foot-note">
+    Issuance is public and exact — anyone can compute it from two public chains. Holder balances are not
+    shown anywhere because they are not observable; that is the product, not an omission.
+  </p>
+</main>
 
-  <div class="asset-table">
-    <div class="asset-head">
-      <span>ticker</span><span>asset_id</span><span>rate</span><span>claims</span><span>issued</span><span id="asset-count">&mdash;</span>
-    </div>
-    <div id="asset-rows"></div>
-  </div>
-
-  <div class="launch-grid">
+<!-- ── create ───────────────────────────────────────────────────── -->
+<div class="modal" id="create-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="create-title">
+    <header class="modal-head">
+      <h2 id="create-title">Launch a token</h2>
+      <button class="icon-button" id="close-create" aria-label="Close">&times;</button>
+    </header>
     <form class="launch-form" id="launch-form">
-      <span class="section-kicker">REGISTER AN ASSET</span>
       <label>Solana mint
         <input id="launch-mint" spellcheck="false" autocomplete="off" placeholder="base58 address, or 32 bytes of hex">
       </label>
@@ -211,144 +98,15 @@
       </div>
       <p class="launch-status" id="launch-status">The rate is asset units per burned base unit, and it is fixed forever at genesis.</p>
       <pre class="launch-record" id="launch-record"></pre>
-      <p class="privacy-note">Your <code>asset_id</code> is <code>H(ASH1/asset, genesis_txid)</code>, so it is only known once the transaction is mined. Register before you announce: the earliest registration for a mint holds the canonical slot.</p>
-    </form>
-
-    <div class="asset-detail" id="asset-detail"></div>
-  </div>
-</section>
-
-<section class="band" id="holder">
-  <div class="band-head"><span class="band-index">04</span><h2>your note. your proof.</h2><p>Private rail / demo viewing keys. A holder verifies their own lineage, back to the burn.</p></div>
-  <div class="holder-toolbar">
-    <label>Demo holder <select id="holder-select" aria-label="Demo holder"></select></label>
-    <button class="btn btn-ghost" id="verify-holder"><i data-icon="rotate-ccw"></i> Verify lineage</button>
-    <b id="lineage-verdict" role="status">VERIFYING</b>
-  </div>
-  <div class="holder-layout">
-    <div class="holder-summary"><span class="section-kicker">DECRYPTED DEMO CARRIER</span><h3 id="holder-amount">--</h3>
-      <span class="rootbox-label">note commitment</span><code id="holder-cmx">...</code>
-      <p>Fixture keys only. No connected wallet. These amounts are not part of the public explorer.</p>
-    </div>
-    <div><ol id="lineage-hops" class="lineage-hops"></ol><p id="lineage-note" class="privacy-note"></p></div>
-  </div>
-</section>
-
-<section class="band band-alt" id="mechanism">
-  <div class="band-head"><span class="band-index">05</span><h2>the mechanism</h2><p>Public destruction. Private possession. Two rails, one provenance.</p></div>
-  <div class="pipeline" id="pipeline"><div class="pipe-line"><span class="pipe-packet"></span></div>
-    <ol class="stages">
-      <li class="stage"><span class="stage-num">01</span><h3>genesis</h3><p>A 48-byte record binds an asset to one Solana mint. Its issuance rate is fixed at genesis.</p><span class="stage-chain chain-zec">zcash / public</span></li>
-      <li class="stage"><span class="stage-num">02</span><h3>burn</h3><p>Destroy tokens on Solana. <code>H(ASH1/burn, signature)[0..16]</code> identifies the burn. No Zcash recipient address is required on Solana.</p><span class="stage-chain chain-sol">solana / public</span></li>
-      <li class="stage"><span class="stage-num">03</span><h3>claim</h3><p>One 62-byte <code>CLAIM</code> names the asset, burn reference and shielded carrier commitment in the same transaction. One burn can be claimed once.</p><span class="stage-chain chain-zec">zcash / public</span></li>
-      <li class="stage"><span class="stage-num">04</span><h3>send</h3><p>Spend the carrier. Its same-action successor carries the provenance in a 512-byte encrypted memo. A whole transfer publishes no ASH record.</p><span class="stage-chain chain-zec">ironwood / private</span></li>
-      <li class="stage"><span class="stage-num">05</span><h3>verify</h3><p>Walk spent viewing keys back to the burn. Check nullifiers, successor pairing and conservation. Splits of up to eight notes require a 38-byte plan commitment.</p><span class="stage-chain chain-both">holder / client-side</span></li>
-    </ol>
-  </div>
-  <div class="claims">
-    <article><h4>no escrow</h4><p>Issuance is backed by destruction, not tokens held by a custodian.</p></article>
-    <article><h4>no minter</h4><p>The burner creates their own claim and carrier. No issuer signature overrides a rule.</p></article>
-    <article><h4>one successor</h4><p>The note's rho binds the primary successor to the nullifier spent in the same action.</p></article>
-    <article><h4>one split plan</h4><p>The public PASS commitment prevents different recipients being shown conflicting divisions.</p></article>
-  </div>
-</section>
-
-<section class="band" id="anatomy">
-  <div class="band-head"><span class="band-index">06</span><h2>anatomy of a record</h2><p>Four public opcodes. No record for a whole transfer.</p></div>
-  <div class="anatomy">
-    <div class="anatomy-controls"><div class="seg" id="op-select" role="tablist" aria-label="Public opcode"></div><span class="rail-label">PUBLIC RAIL / ASH1</span></div>
-    <div class="anatomy-grid"><div class="dump" id="dump" aria-label="Hex dump"></div>
-      <div class="fields"><div class="fields-head"><span>field</span><span>offset</span><span>bytes</span><span>value</span></div><div id="field-rows"></div><p class="field-doc" id="field-doc"></p></div>
-    </div>
-    <div class="anatomy-foot"><div class="sizebar" id="sizebar"></div><p class="anatomy-note" id="anatomy-note"></p></div>
-  </div>
-</section>
-
-<section class="band band-alt" id="rules">
-  <div class="band-head"><span class="band-index">07</span><h2>the rule is the product</h2><p>Fifteen rules, shared by the protocol and this page. Every refusal names its reason.</p></div>
-  <div class="rulegrid" id="rulegrid"></div>
-</section>
-
-<section class="band" id="forgery">
-  <div class="band-head"><span class="band-index">08</span><h2>attack the protocol</h2><p>A hostile burner or sender. Two independent verdicts: the public claim ledger, and the buyer who verifies.</p></div>
-  <div class="attack"><div class="attack-buttons" id="attack-buttons"></div>
-    <div class="attack-console">
-      <div class="attack-log" id="attack-log" role="log" aria-live="polite"><p class="al-idle">Isolated simulation / standing by</p></div>
-      <div class="attack-verdict">
-        <div class="av-row"><span>public ledger</span><b id="av-public">--</b></div>
-        <div class="av-row"><span>holder verifier</span><b id="av-private">--</b></div>
-        <div class="av-row"><span>scenario issuance</span><b id="av-supply">--</b></div>
-      </div>
-    </div>
-  </div>
-  <p class="attack-note">A public ledger cannot inspect an encrypted amount. It counts the burn's entitlement; the holder rejects an inflated memo. These scenarios run on isolated simulated chains and never broadcast.</p>
-</section>
-
-<section class="band band-alt" id="spec">
-  <div class="band-head"><span class="band-index">09</span><h2>the specification</h2><p>ASH//1 / shielded carrier notes / public claim ledger</p></div>
-  <div class="speclayout">
-    <article class="speccard"><h3>public rail</h3><table class="ops">
-      <tr><td><code>0x01</code></td><td>GENESIS</td><td>48 B / mint and issuance rate</td></tr>
-      <tr><td><code>0x02</code></td><td>CLAIM</td><td>62 B / burn and carrier commitment</td></tr>
-      <tr><td><code>0x03</code></td><td>CHECKPOINT</td><td>46 B / claim count and root</td></tr>
-      <tr><td><code>0x04</code></td><td>PASS</td><td>38 B / split-plan commitment</td></tr>
-    </table><p>One OP_RETURN output per transaction. Up to 80 bytes of pushed data in an 83-byte script.</p></article>
-    <article class="speccard"><h3>issuance, not balances</h3><ul class="inv-list">
-      <li><code>issued = sum(floor(burn &times; rate))</code></li><li>One accepted claim per burn reference.</li>
-      <li>Nullifiers bind spends; action pairing binds the primary successor.</li><li>Split plans conserve the predecessor's amount.</li>
-      <li>Public records require 10 Zcash confirmations and finalized Solana burns.</li>
-    </ul><p>The claim root commits to issuance. It is not a list of live holders, balances, or destroyed carriers.</p></article>
-    <article class="speccard"><h3>the privacy boundary</h3>
-      <p><b>Public:</b> burns, claims, total issued, and split commitments.</p>
-      <p><b>Private:</b> who holds what, amounts in circulation, and whole transfers.</p>
-      <p><b>The cost:</b> a recipient learns spent one-time viewing keys along their own lineage. Other lineages stay outside that proof.</p>
-    </article>
-    <article class="speccard"><h3>the private rail</h3>
-      <p>A carrier memo holds the asset ID, amount, predecessor transaction and 96-byte spent viewing key, plus the output plan.</p>
-      <p>64 bytes for a root carrier with one output. 192 bytes for a whole transfer. 472 bytes for eight outputs, padded to a 512-byte memo.</p>
-      <p>A whole transfer has no ASH public marker. A split must commit to one plan through PASS.</p>
-    </article>
-  </div>
-  <div class="honesty"><h3>status, plainly</h3><p>No mainnet deployment. This page imports the actual <code>ash/src</code> codec, claim indexer, rule table and lineage verifier. Both chains are seeded fixtures; Ironwood cryptography uses the stand-ins in <code>ash/src/sim.js</code>. A real Orchard binding is not connected here. The CLI has live Solana burn-reading support; this frontend is a protocol simulator, not a wallet.</p></div>
-
-  <div class="honesty">
-    <h3>Status, stated plainly</h3>
-    <p>
-      <b>Real and running:</b> the record formats, the fifteen rules, the claim ledger with Merkle
-      checkpoints, the client-side verifier, the wallet, and the Ironwood cryptography &mdash; which is
-      <code>orchard 0.15.5</code>, not a stand-in. A complete transfer builds, proves against the
-      NU6.3 circuit, signs and verifies in about 731&nbsp;ms. The Solana side reads live mainnet burns.
-      Forty-five JavaScript tests and five Rust tests cover it, including a full lifecycle run and a
-      pinned set of vectors that make a wrong pool version fail loudly rather than silently.
-    </p>
-    <p>
-      <b>Not yet:</b> assembling the v6 transaction around the bundle and broadcasting it. That path is
-      mapped and needs no new protocol work, but nothing here has been on a real chain. There is no
-      mainnet deployment, and this page does not pretend otherwise &mdash; both chains it shows are
-      simulated, which is what the <b>SIM</b> badge in the corner means.
-    </p>
-  </div>
-</section>
-</main>
-<footer class="foot">
-  <div class="foot-cols">
-    <div><h4>ASH//1</h4><p>Burn-anchored shielded assets.<br>Public issuance. Private possession.</p></div>
-    <div><h4>reference implementation</h4><p><code>ash/SPEC.md</code><br><code>ash/src/indexer.js</code><br><code>ash/src/verify.js</code></p></div>
-    <div><h4>deployment</h4><p>Research prototype.<br>Real Ironwood cryptography, simulated chains.<br>No mainnet deployment.</p></div>
-  </div>
-  <p class="foot-sig">ASH//1 &middot; supply is destruction. everything after it is yours.</p>
-</footer>
-<div class="drawer" id="drawer" data-open="false">
-  <button class="drawer-tab" id="drawer-tab" aria-expanded="false" aria-controls="drawer-body"><span class="dt-dot"></span><span class="dt-label">ash console</span><span class="dt-key">`</span></button>
-  <div class="drawer-body" id="drawer-body">
-    <div class="term-out" id="term-out" role="log" aria-live="polite"></div>
-    <form class="term-line" id="term-form" autocomplete="off"><span class="term-prompt">ash<i>&gt;</i></span>
-      <input class="term-input" id="term-input" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="command" placeholder="help"><span class="term-ghost" id="term-ghost"></span>
+      <p class="privacy-note">
+        Your <code>asset_id</code> is <code>H(ASH1/asset, genesis_txid)</code>, so it is only known once the
+        transaction is mined. Registration is permissionless, which means somebody else can register the same
+        mint as a separate asset — the earliest one holds the canonical slot, so register before you announce.
+      </p>
     </form>
   </div>
 </div>
-<noscript><p class="honesty">JavaScript is required to run the local ASH verifier and explorer.</p></noscript>
-<script type="module" src="js/visuals.bundle.js"></script>
-<script type="module" src="js/app.bundle.js"></script>
+
+<script type="module" src="js/explore.bundle.js"></script>
 </body>
 </html>

@@ -14,6 +14,22 @@ export async function refreshModel(model) {
   return model;
 }
 
+/** Seed inventory for the explorer. Names are fictional. */
+const CATALOGUE = [
+  { symbol: 'EMBER', name: 'Ember', rateNum: 1, rateDen: 1, burns: [820000, 412000, 96000], open: [40000] },
+  { symbol: 'NOX', name: 'Nox', rateNum: 10, rateDen: 1, burns: [51000, 12500], open: [8000, 1200] },
+  { symbol: 'VEIL', name: 'Veil Cash', rateNum: 1, rateDen: 1, burns: [2400000, 780000, 310000, 55000] },
+  { symbol: 'QUIET', name: 'Quiet Coin', rateNum: 100, rateDen: 1, burns: [9400, 3100] },
+  { symbol: 'SMOKE', name: 'Smoke', rateNum: 1, rateDen: 1, burns: [145000], open: [62000, 9000] },
+  { symbol: 'CINDER', name: 'Cinder', rateNum: 1000, rateDen: 1, burns: [640, 220, 88] },
+  { symbol: 'HUSH', name: 'Hush Money', rateNum: 1, rateDen: 2, burns: [3100000, 920000] },
+  { symbol: 'PYRE', name: 'Pyre', rateNum: 1, rateDen: 1, burns: [76000, 41000, 18000, 7500], open: [3000] },
+  { symbol: 'SOOT', name: 'Soot', rateNum: 5, rateDen: 1, burns: [28000], open: [14000] },
+  { symbol: 'LANTERN', name: 'Lantern', rateNum: 1, rateDen: 1, burns: [510000, 205000], sealed: true },
+  { symbol: 'TALLOW', name: 'Tallow', rateNum: 1, rateDen: 1, burns: [66000, 22000] },
+  { symbol: 'KILN', name: 'Kiln', rateNum: 20, rateDen: 1, burns: [4300, 1900, 700], open: [500] },
+];
+
 export async function createDemo() {
   const chain = new SimChain();
   const primary = await chain.genesis({ symbol: 'MEME', decimals: 6, rateNum: 1, rateDen: 1 });
@@ -41,6 +57,7 @@ export async function createDemo() {
   // rate, and a squatter on the first one's mint, so the interface has to show
   // what it actually does about that rather than pretending it cannot happen.
   const second = await chain.genesis({ symbol: 'DOGE', decimals: 6, rateNum: 1000, rateDen: 1 });
+  second.name = 'Doge Shielded';
   for (const amount of [9, 42]) {
     const owner = chain.wallet('doge-' + amount);
     const burn = await chain.burn(BigInt(amount) * 1000000n, { mint: second.mint });
@@ -48,7 +65,28 @@ export async function createDemo() {
   }
   await chain.genesis({ symbol: 'MEME', decimals: 6, rateNum: 1000000, rateDen: 1, mint: primary.mint });
 
+  // A launchpad is judged on its inventory. Seed enough assets, with varied
+  // rates and activity, that the explorer shows what it would really look like.
+  for (const t of CATALOGUE) {
+    const asset = await chain.genesis({
+      symbol: t.symbol, decimals: 6, rateNum: t.rateNum, rateDen: t.rateDen,
+      flags: t.sealed ? 1 : 0,
+    });
+    asset.name = t.name;
+    for (const amount of t.burns) {
+      const owner = chain.wallet(t.symbol + '-' + amount);
+      const burn = await chain.burn(BigInt(Math.round(amount * 1e6)), { mint: asset.mint });
+      await chain.claim(burn, owner, { asset });
+    }
+    // some burns sit unclaimed, as they do in practice
+    for (const amount of t.open ?? []) {
+      await chain.burn(BigInt(Math.round(amount * 1e6)), { mint: asset.mint });
+    }
+  }
+
   chain.asset = primary;
+  primary.name = 'Ash Protocol';
+  second.name = 'Doge Shielded';
   const model = { chain, holders, selected: null, primary, selectedAsset: primary.assetId };
   await refreshModel(model);
   await chain.tx({ opReturn: encode({ op: OP.CHECKPOINT, height: model.state.height,
@@ -221,9 +259,13 @@ export async function launchAsset(model, opts) {
 }
 
 /** Every registered asset, with issuance and its canonical / contested status. */
+const nameFor = (model, assetId) =>
+  model.chain.assets?.find(a => a.assetId === assetId)?.name ?? null;
+
 export function assetsOverview(model) {
   return assetList(model.state).map(a => ({
     ...a,
+    name: nameFor(model, a.assetId),
     mintB58: b58(unhex(a.mint)),
     isPrimary: a.assetId === model.primary?.assetId,
   }));
@@ -240,6 +282,7 @@ export function assetDetail(model, assetId) {
   const burns = [...model.chain.burns.values()].filter(b => b.mint === asset.mint && b.ok && b.finalized);
   return {
     ...asset,
+    name: nameFor(model, assetId),
     mintB58: b58(unhex(asset.mint)),
     supply,
     claims: claims.toReversed(),

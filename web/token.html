@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-theme="gold">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASH — asset</title>
+<meta name="description" content="An asset registered on ASH: issuance, claims, rate and the Solana mint it is bound to.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/wax.css">
+<link rel="stylesheet" href="css/motion.css">
+<link rel="stylesheet" href="css/ash.css">
+<link rel="stylesheet" href="css/pad.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23080909'/%3E%3Cpath d='M8 24V12h4V8h8v4h4v12h-4v-6h-8v6zm4-10h8v-2h-8z' fill='%23ff742b'/%3E%3C/svg%3E">
+</head>
+<body class="pad-body">
+
+<header class="hud" id="hud">
+  <a class="hud-mark" href="./"><span class="seal-glyph" aria-hidden="true"></span><span>ASH<em> / PAD</em></span></a>
+  <nav class="hud-nav" aria-label="Main navigation">
+    <a href="./">Explore</a>
+    <a href="protocol.html">How it works</a>
+    <a href="protocol.html#forgery">Attack lab</a>
+    <a href="protocol.html#spec">Spec</a>
+  </nav>
+  <div class="hud-stats">
+    <span class="chip chip-sim" title="No mainnet deployment. Both chains are simulated; the ASH codec, indexer and verifier are the real implementation.">SIM</span>
+    <span class="stat"><em>ZEC</em><b id="stat-zec">--</b></span>
+  </div>
+</header>
+
+<main class="pad">
+  <a class="pad-back" href="./"><i data-icon="arrow-left"></i> All assets</a>
+  <p class="explorer-status" id="token-status" role="status">Loading…</p>
+
+  <article id="token-view" hidden>
+    <!-- ── identity ─────────────────────────────────────────────── -->
+    <header class="tk-head">
+      <img class="tk-art" id="tk-art" alt="" width="160" height="160">
+      <div class="tk-ident">
+        <div class="tk-title">
+          <h1 id="tk-name">—</h1>
+          <span class="tk-sym" id="tk-sym">$—</span>
+          <span class="tk-tags" id="tk-tags"></span>
+        </div>
+        <dl class="tk-ids">
+          <div><dt>asset_id</dt><dd><code id="tk-id">—</code><button class="copy" data-copy="tk-id" title="Copy">copy</button></dd></div>
+          <div><dt>Solana mint</dt><dd><code id="tk-mint">—</code><button class="copy" data-copy="tk-mint" title="Copy">copy</button></dd></div>
+          <div><dt>genesis transaction</dt><dd><code id="tk-genesis">—</code></dd></div>
+        </dl>
+      </div>
+    </header>
+
+    <div class="tk-warn" id="tk-warn" hidden></div>
+
+    <!-- ── the numbers ──────────────────────────────────────────── -->
+    <section class="tk-figs">
+      <div class="tk-fig tk-fig-lead">
+        <span>total ever issued</span><b id="tk-issued">—</b><em id="tk-issued-sym"></em>
+      </div>
+      <div class="tk-fig"><span>destroyed on Solana</span><b id="tk-burned">—</b></div>
+      <div class="tk-fig"><span>accepted claims</span><b id="tk-claims">—</b></div>
+      <div class="tk-fig"><span>burns not yet claimed</span><b id="tk-open">—</b></div>
+      <div class="tk-fig"><span>issuance rate</span><b id="tk-rate">—</b><em>per burned unit</em></div>
+      <div class="tk-fig"><span>issuance</span><b id="tk-sealed">—</b></div>
+    </section>
+
+    <p class="privacy-note tk-note">
+      These are issuance figures, computed from public data on two chains. <b>Circulating supply and holder
+      balances are not shown because they are not observable</b> — every carrier amount lives inside an
+      encrypted memo. A launchpad that displayed holders here would be describing a different protocol.
+    </p>
+
+    <!-- ── activity ─────────────────────────────────────────────── -->
+    <div class="tk-cols">
+      <section class="tk-panel">
+        <header class="tk-panel-head"><h2>Claims</h2><span id="tk-claim-count">—</span></header>
+        <div class="tk-rows-head"><span>height</span><span>burn</span><span>issued</span></div>
+        <div id="tk-claim-rows" class="tk-rows"></div>
+      </section>
+
+      <section class="tk-panel">
+        <header class="tk-panel-head"><h2>Burns on Solana</h2><span id="tk-burn-count">—</span></header>
+        <div class="tk-rows-head"><span>slot</span><span>signature</span><span>status</span></div>
+        <div id="tk-burn-rows" class="tk-rows"></div>
+      </section>
+    </div>
+
+    <!-- ── how to get it ────────────────────────────────────────── -->
+    <section class="tk-how">
+      <h2>How to hold this privately</h2>
+      <ol>
+        <li><b>Burn</b> the token on Solana, at the mint above. Public and permanent.</li>
+        <li><b>Claim</b> it: publish a 62-byte record on Zcash and mint yourself a shielded note worth
+            <span id="tk-rate-inline">the genesis rate</span> of what you destroyed. You do this yourself —
+            there is no minter, and nobody can redirect it.</li>
+        <li><b>Hold.</b> Your balance is now invisible. Sending it is spending it, which Zcash permits
+            exactly once.</li>
+        <li><b>Prove</b> it when you hand it on: your note carries the previous owner's viewing key, and the
+            buyer walks that chain back to the burn themselves.</li>
+      </ol>
+      <p class="privacy-note">
+        Check the <code>asset_id</code> above against the one the project published. Registration is
+        permissionless, so a mint may carry more than one registration; they are separate assets with
+        separate supplies.
+      </p>
+    </section>
+  </article>
+</main>
+
+<script type="module" src="js/token.bundle.js"></script>
+</body>
+</html>
