@@ -77,7 +77,9 @@ export function provenance(registry) {
   if (!registry.source) {
     // registry.reason names an environment variable, which is the right thing
     // to tell whoever runs the indexer and the wrong thing to tell a visitor.
-    return 'No chain has been indexed yet, so this registry is empty.';
+    // With nothing indexed there is no provenance to state, and an empty
+    // string hides the line rather than filling it with an apology.
+    return '';
   }
   const s = registry.scanned;
   const when = registry.generatedAt ? new Date(registry.generatedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'unknown time';

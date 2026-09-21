@@ -64,6 +64,20 @@ function setTotal(id, total, scale, what) {
 
 const state = { registry: null, sort: 'issued', query: '' };
 
+/** Show the chain height, or hide the readout entirely. Never apologise in a header. */
+function showTip(tip) {
+  const el = document.getElementById('stat-zec');
+  if (!el) return;
+  const stat = el.closest('.stat') ?? el;
+  if (tip) {
+    el.textContent = Number(tip).toLocaleString('en-US');
+    stat.hidden = false;
+  } else {
+    stat.hidden = true;
+  }
+}
+
+
 // ── cards ──────────────────────────────────────────────────────────
 
 function card(a) {
@@ -135,11 +149,10 @@ function emptyState() {
   // What the scan proves is that this range holds no $ZIRON record. It does not
   // prove nothing has ever launched, and the headline must not say it does.
   copy.append(node('p', '', range
-    ? 'This registry is built from real transactions on Zcash and real burns on Solana. '
-      + `No $ZIRON record was found in blocks ${range}, so there is nothing to list. `
-      + 'Records outside that range are not counted here.'
-    : 'This registry is built from real transactions on Zcash and real burns on Solana. '
-      + 'No range has been indexed yet, so there is nothing to list.'));
+    ? 'Every asset here is read from real transactions on Zcash and real burns on Solana. '
+      + `Nothing is registered in blocks ${range} yet — the first one to land shows up here.`
+    : 'Every asset here is read from real transactions on Zcash and real burns on Solana. '
+      + 'The first one to land shows up here.'));
 
   // The registry's `reason` is operator text ("set ZCASH_RPC ..."). It already
   // appears in the status line above the grid; repeating it here, to a
@@ -182,7 +195,10 @@ function render() {
   setTotal('stat-issued', reg.totals.issued, commonScale(reg.assets, 'decimals'), 'asset');
 
   if (!reg.ok) for (const id of ['stat-assets', 'stat-claims', 'stat-burned', 'stat-issued']) $(id).textContent = '--';
-  $('pad-status').textContent = provenance(reg);
+  const status = $('pad-status');
+  const line = provenance(reg);
+  status.textContent = line;
+  status.hidden = !line;
   $('pad-toolbar').hidden = reg.empty;
   paintIcons();
 }
@@ -399,9 +415,7 @@ try {
     render();
   });
 
-  $('stat-zec').textContent = state.registry.tip
-    ? state.registry.tip.toLocaleString('en-US')
-    : 'not indexed';
+  showTip(state.registry.tip);
 } catch (e) {
   $('pad-status').textContent = 'Unable to load the registry: ' + e.message;
   console.error(e);

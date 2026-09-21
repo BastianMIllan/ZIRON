@@ -54,7 +54,11 @@ test('all public pages use $ZIRON branding and the shared favicon', async () => 
   const home = await readFile(new URL('../web/index.html', import.meta.url), 'utf8');
   assert.match(home, /ziron-gateway.png/);
   assert.match(home, /<source media="\(min-width: 601px\)" srcset="assets\/ziron-panorama.png">/);
-  assert.match(home, /id="motion-toggle"/);
+  // The pause control was removed from the header on purpose; reduced motion
+  // is handled by the media query in visuals.js, not by a button.
+  assert.doesNotMatch(home, /id="motion-toggle"/);
+  // Nothing in the header may apologise for an empty index.
+  assert.doesNotMatch(home, /NO DEPLOYMENT|not indexed/);
   assert.match(home, /js\/explore.bundle.js/);
   const visuals = await readFile(new URL('../web/js/visuals.js', import.meta.url), 'utf8');
   assert.match(visuals, /assets\/ziron-note.png/);

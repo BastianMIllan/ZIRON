@@ -153,7 +153,11 @@ try {
       });
     }
 
-    $('stat-zec').textContent = registry.tip ? registry.tip.toLocaleString('en-US') : '—';
+    // Show the height or show nothing; a dash in a header reads as broken.
+    const zec = $('stat-zec');
+    const zecStat = zec?.closest('.stat') ?? zec;
+    if (registry.tip) { zec.textContent = registry.tip.toLocaleString('en-US'); if (zecStat) zecStat.hidden = false; }
+    else if (zecStat) zecStat.hidden = true;
 
     const prov = node('p', 'privacy-note tk-note', provenance(registry));
     $('token-view').append(prov);
