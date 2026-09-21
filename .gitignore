@@ -11,3 +11,7 @@ ash/crypto/target/
 .env
 .env.*
 !.env.example
+
+# Prepared claims. These hold a viewing key, an rseed and a commitment — enough
+# to track a note, and not a thing to publish.
+.ziron/

@@ -258,6 +258,31 @@ Spend a carrier without a protocol memo in the successor. The lineage ends.
 | R15 | PLANHASH | zcash | a split with no matching public commitment |
 | R16 | BINDING | both | a claim whose commitment the burner did not name |
 
+### R16 and the reserved note
+
+`burn_ref` is `H(solana_signature)` and Solana signatures are public, so citing
+a burn proves nothing about having made it. The burn memo therefore carries the
+commitment the burner will create:
+
+    ASH1|<asset_id:16 hex>|<cmx:64 hex>
+
+and a CLAIM is accepted only when its `cmx` is that one. Every indexer can
+check it, no signature is needed, and nothing is leaked — `cmx` is public on
+Zcash the moment the claim lands.
+
+The consequence is worth stating plainly. `cmx` is a function of `rho`, and
+`rho` is the nullifier of the note spent in the same action, so committing to a
+commitment also commits to **which note the claim will spend**. A wallet must
+reserve that note between preparing and burning. If it is spent elsewhere the
+burn cannot be claimed by anyone, its owner included, because no other note
+produces that commitment. That is the price of a binding a public indexer can
+verify without a signature, and the ordering is therefore:
+
+1. reserve a funding note and compute its nullifier
+2. derive `rho`, draw `rseed`, compute `cmx`
+3. burn on Solana, naming `cmx` in the memo
+4. publish the CLAIM, spending exactly that funding note
+
 Ties in R5 are broken by `(height, position)`, which is a total order and needs
 no first-seen convention.
 

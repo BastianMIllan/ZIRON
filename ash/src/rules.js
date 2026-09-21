@@ -87,7 +87,7 @@ export const RULES = {
   R16: {
     code: 'R16', name: 'BINDING', rail: 'both',
     short: 'a claim the burner did not authorise',
-    why: 'burn_ref is the hash of a public Solana signature, so anyone watching the chain can cite a burn they did not make. Without a binding the first CLAIM to land wins and R5 makes that permanent, which turns every burn into a race the burner can lose to a bot. The burn memo therefore names the note commitment the burner intends to create, and a CLAIM is only accepted when its cmx is the one the burner named. Nobody else can produce a note with that commitment, so nobody else can take the claim.',
+    why: 'burn_ref is the hash of a public Solana signature, so anyone watching the chain can cite a burn they did not make. Without a binding the first CLAIM to land wins and R5 makes that permanent, which turns every burn into a race the burner can lose to a bot. The burn memo therefore names the note commitment the burner intends to create, and a CLAIM is only accepted when its cmx is the one the burner named. Nobody else can produce a note with that commitment, so nobody else can take the claim. The cost is that cmx depends on rho, and rho is the nullifier of the note spent alongside it, so naming a commitment also names which note the claim will spend. A wallet must therefore reserve that note between preparing and claiming: spend it elsewhere and the burn can no longer be claimed by anyone, including its owner.',
   },
 };
 

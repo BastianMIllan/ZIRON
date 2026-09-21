@@ -19,7 +19,8 @@
     "build:explore": "esbuild web/js/explore.js --bundle --minify --format=esm --outfile=web/js/explore.bundle.js",
     "build:token": "esbuild web/js/token.js --bundle --minify --format=esm --outfile=web/js/token.bundle.js",
     "index": "node node/index-chain.mjs",
-    "index:empty": "node node/index-chain.mjs --empty"
+    "index:empty": "node node/index-chain.mjs --empty",
+    "claim": "node ash/bin/claim.mjs"
   },
   "dependencies": {
     "@noble/curves": "^2.4.0",
