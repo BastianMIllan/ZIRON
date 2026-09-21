@@ -1,0 +1,8 @@
+{
+  "compositions/components/aurora-drift.html": "bf700650e032fc4f81ece1b88ab0bfb92f042f4ae40a4be02509b6e50be34c23",
+  "compositions/components/browser-device-stage.html": "59b20814d38bf58ec1c6c7727ed954e89e9f38a7392eddf6d266ce586bad6764",
+  "compositions/components/grain-field.html": "2e2e06e1164a413d5625ffb4de2d4aa0e2bfc3175c8c342be735d28b884e451f",
+  "compositions/components/oversized-cursor.html": "767615538d0e75a123d0dfd72410310906f2cdb1e991db59c41c809525689419",
+  "compositions/components/press-ripple.html": "9f03192f41aab1324c791a6f9e3189f8023b53658cc4ef958f2bf0c5b6425560",
+  "compositions/components/vignette.html": "b825476ca7bb89c0afbd6f1157b9813ac6a1ac82e9aa13a7cecd7ae305ebb2d5"
+}

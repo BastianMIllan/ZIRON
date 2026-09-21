@@ -1,42 +1,108 @@
 <!doctype html>
-<html lang="en" data-resolution="square">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=1080, height=1080" />
+    <meta name="viewport" content="width=1920, height=1080" />
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
-      html, body { width: 1080px; height: 1080px; overflow: hidden; background: #07080a; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #030406; }
 
       #root { width: 100%; height: 100%; position: relative; }
-
       .clip { position: absolute; inset: 0; overflow: hidden; }
 
-      /* The camera. Transformed; never the clip itself, which the framework
-         owns for visibility. */
-      .cam {
-        position: absolute; inset: 0;
+      /* ── the stage ──────────────────────────────────────────────
+         Not a wallpaper. The surround is the product's own light
+         spilling off the plate: warmer and brighter beside the screen,
+         falling to near black at the frame edge, so the screen stays
+         the brightest thing in shot. */
+      .stage { position: absolute; inset: 0; background: #030406; }
+      .bloom {
+        position: absolute; inset: -6%;
+        background:
+          radial-gradient(58% 48% at 50% 46%, rgba(255,116,43,.17) 0%, rgba(255,116,43,.05) 42%, rgba(255,116,43,0) 72%),
+          radial-gradient(90% 72% at 50% 56%, rgba(74,42,124,.11) 0%, rgba(8,8,14,0) 70%);
         will-change: transform;
+      }
+      .grid {
+        position: absolute; inset: 0;
+        background-image:
+          linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+        background-size: 96px 96px;
+        /* Transparent where the plate covers it, strongest in the margin
+           band where it is actually seen. */
+        -webkit-mask-image: radial-gradient(60% 56% at 50% 50%, transparent 56%, #000 92%);
+        mask-image: radial-gradient(60% 56% at 50% 50%, transparent 56%, #000 92%);
+      }
+
+      /* ── the plate ────────────────────────────────────────────── */
+      .cam { position: absolute; inset: 0; will-change: transform; transform-origin: 50% 50%; }
+      .plate {
+        position: absolute;
+        left: 176px; top: 99px;
+        width: 1568px; height: 882px;
+        border-radius: 14px; overflow: hidden;
+        background: #07080a;
+        box-shadow:
+          0 2px 0 rgba(255,255,255,.055) inset,
+          0 0 0 1px rgba(255,255,255,.07),
+          0 42px 120px rgba(0,0,0,.72),
+          0 8px 28px rgba(0,0,0,.5);
+      }
+      /* Matched to Linear's measured 9.4 degrees off vertical. rotateZ
+         carries most of it; rotateY alone leans the wrong way once the
+         perspective divide is applied. */
+      .plate.tilted {
+        transform: perspective(1600px) rotateY(-14deg) rotateX(3deg) rotateZ(-8deg) scale(.88);
         transform-origin: 50% 50%;
       }
-      .cam > video { position: absolute; inset: 0; width: 1080px; height: 1080px; object-fit: cover; display: block; }
-
-      /* Keeps the eye centred once the camera is in close. */
-      .vignette {
-        position: absolute; inset: 0; pointer-events: none;
-        background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 52%, rgba(0,0,0,.55) 100%);
+      .chrome {
+        position: absolute; top: 0; left: 0; right: 0; height: 30px;
+        background: linear-gradient(#141519, #101115);
+        border-bottom: 1px solid rgba(255,255,255,.05);
+        display: flex; align-items: center; gap: 7px; padding-left: 14px;
+        z-index: 3;
+      }
+      .chrome i { width: 9px; height: 9px; border-radius: 50%; background: #2c2e34; }
+      .screen {
+        position: absolute; top: 30px; left: 0;
+        width: 1568px; height: 852px;
+        object-fit: cover; object-position: top center; display: block;
       }
 
-      .card { background: #07080a; display: grid; place-items: center; }
-      .card-in { text-align: center; padding: 0 96px; }
+      /* ── the pointer ────────────────────────────────────────────
+         Deliberately oversized. Measured on reference films at 9 to 20
+         per cent of frame height; a real-size cursor is invisible at
+         this scale and a click reads as nothing happening. */
+      .ptr { position: absolute; top: 30px; left: 0; width: 0; height: 0; z-index: 4; }
+      .ptr svg { position: absolute; width: 58px; height: 82px; overflow: visible; }
+      .ptr svg path {
+        fill: #f5f3f0;
+        stroke: #07080a; stroke-width: 1.6; stroke-linejoin: round;
+        filter: drop-shadow(0 6px 14px rgba(0,0,0,.55));
+      }
+      .ptr .ring {
+        position: absolute; left: -54px; top: -54px; width: 108px; height: 108px;
+        border-radius: 50%; border: 3px solid #ff742b; opacity: 0;
+      }
+
+      .vignette {
+        position: absolute; inset: 0; pointer-events: none; z-index: 90;
+        background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 48%, rgba(0,0,0,.62) 100%);
+      }
+
+      /* ── cards ──────────────────────────────────────────────── */
+      .card { background: #030406; display: grid; place-items: center; z-index: 50; }
+      .card-in { text-align: center; padding: 0 120px; }
       .kicker {
         display: block; margin-bottom: 26px;
-        font: 500 22px/1 ui-monospace, "Cascadia Code", Consolas, monospace;
-        letter-spacing: .34em; text-transform: uppercase; color: #ff742b;
+        font: 500 21px/1 ui-monospace, "Cascadia Code", Consolas, monospace;
+        letter-spacing: .36em; text-transform: uppercase; color: #ff742b;
       }
       .card h2 {
-        font: 650 76px/1.18 "Segoe UI", Inter, system-ui, sans-serif;
-        letter-spacing: -.025em; color: #f2f3f5;
+        font: 650 82px/1.16 "Segoe UI", Inter, system-ui, sans-serif;
+        letter-spacing: -.026em; color: #f2f3f5;
       }
       .card h2 span { display: block; }
     </style>
@@ -46,205 +112,610 @@
       id="root"
       data-composition-id="main"
       data-start="0"
-      data-duration="85.712"
-      data-width="1080"
+      data-duration="96.525"
+      data-width="1920"
       data-height="1080"
       data-fps="60"
     >
-      <div class="clip card" id="card-open" data-start="0" data-duration="3.6" data-track-index="1">
+      <div class="stage">
+        <div class="bloom"></div>
+        <div class="grid"></div>
+      </div>
+
+      <div class="clip card" id="card-open" data-start="0" data-duration="3.8" data-track-index="2">
         <div class="card-in">
           <em class="kicker">ZIRON</em>
           <h2><span>Launch on Solana.</span>
-          <span>Settle on Zcash.</span></h2>
+            <span>Settle on Zcash.</span></h2>
         </div>
       </div>
       <!-- the pad, and a wallet connecting -->
-      <div class="cam" id="shot-open">
-        <video
-          class="clip"
-          id="v-open"
-          src="assets/take.mp4"
-          data-start="3.6"
-          data-duration="5.438"
-          data-media-start="2.693"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
+      <div class="clip shot" data-start="3.8" data-duration="8.239" data-track-index="0">
+        <div class="cam" id="cam-open">
+          <div class="plate tilted">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-open"
+              src="assets/take.mp4"
+              data-start="3.8"
+              data-duration="8.239"
+              data-media-start="2.318"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-open">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="clip card" id="card-form" data-start="9.038" data-duration="2.3" data-track-index="1">
+      <div class="clip card" id="card-form-a" data-start="12.039" data-duration="2.2" data-track-index="2">
         <div class="card-in">
           <em class="kicker">one</em>
           <h2><span>Create the coin</span></h2>
         </div>
       </div>
-      <!-- naming the coin -->
-      <div class="cam" id="shot-form">
-        <video
-          class="clip"
-          id="v-form"
-          src="assets/take.mp4"
-          data-start="11.338"
-          data-duration="14.824"
-          data-media-start="8.131"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
+      <!-- the launch form -->
+      <div class="clip shot" data-start="14.239" data-duration="4.513" data-track-index="0">
+        <div class="cam" id="cam-form-a">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-form-a"
+              src="assets/take.mp4"
+              data-start="14.239"
+              data-duration="4.513"
+              data-media-start="10.557"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-form-a">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <!-- 169 assets, and ZEC among them -->
-      <div class="cam" id="shot-pairs">
-        <video
-          class="clip"
-          id="v-pairs"
-          src="assets/take.mp4"
-          data-start="26.162"
-          data-duration="4.556"
-          data-media-start="22.955"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
+      <!-- a name and a ticker -->
+      <div class="clip shot" data-start="18.752" data-duration="4.8" data-track-index="0">
+        <div class="cam" id="cam-form-b">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-form-b"
+              src="assets/take.mp4"
+              data-start="18.752"
+              data-duration="4.8"
+              data-media-start="15.07"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-form-b">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="clip card" id="card-submit" data-start="30.718" data-duration="2.3" data-track-index="1">
+      <!-- the description -->
+      <div class="clip shot" data-start="23.552" data-duration="5.722" data-track-index="0">
+        <div class="cam" id="cam-form-c">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-form-c"
+              src="assets/take.mp4"
+              data-start="23.552"
+              data-duration="5.722"
+              data-media-start="19.87"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-form-c">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- the form, filled -->
+      <div class="clip shot" data-start="29.274" data-duration="3.596" data-track-index="0">
+        <div class="cam" id="cam-form-d">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-form-d"
+              src="assets/take.mp4"
+              data-start="29.274"
+              data-duration="3.596"
+              data-media-start="25.592"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-form-d">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="clip card" id="card-pairs-a" data-start="32.87" data-duration="2.2" data-track-index="2">
         <div class="card-in">
           <em class="kicker">two</em>
           <h2><span>Priced in ZEC</span></h2>
         </div>
       </div>
-      <!-- approve, broadcast, live -->
-      <div class="cam" id="shot-submit">
-        <video
-          class="clip"
-          id="v-submit"
-          src="assets/take.mp4"
-          data-start="33.018"
-          data-duration="7.083"
-          data-media-start="27.511"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
+      <!-- 169 assets to price it in -->
+      <div class="clip shot" data-start="35.07" data-duration="2.72" data-track-index="0">
+        <div class="cam" id="cam-pairs-a">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-pairs-a"
+              src="assets/take.mp4"
+              data-start="35.07"
+              data-duration="2.72"
+              data-media-start="29.188"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-pairs-a">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <!-- the mint, and the Zcash record beside it -->
-      <div class="cam" id="shot-record">
-        <video
-          class="clip"
-          id="v-record"
-          src="assets/take.mp4"
-          data-start="40.101"
-          data-duration="3.707"
-          data-media-start="34.594"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
+      <!-- paired with ZEC -->
+      <div class="clip shot" data-start="37.79" data-duration="2.893" data-track-index="0">
+        <div class="cam" id="cam-pairs-b">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-pairs-b"
+              src="assets/take.mp4"
+              data-start="37.79"
+              data-duration="2.893"
+              data-media-start="31.908"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-pairs-b">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="clip card" id="card-coin" data-start="43.808" data-duration="2.4" data-track-index="1">
+      <!-- the wallet signs it -->
+      <div class="clip shot" data-start="40.683" data-duration="1.985" data-track-index="0">
+        <div class="cam" id="cam-submit">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-submit"
+              src="assets/take.mp4"
+              data-start="40.683"
+              data-duration="1.985"
+              data-media-start="34.801"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-submit">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- live on Solana, paired with ZEC -->
+      <div class="clip shot" data-start="42.668" data-duration="5.48" data-track-index="0">
+        <div class="cam" id="cam-live">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-live"
+              src="assets/take.mp4"
+              data-start="42.668"
+              data-duration="5.48"
+              data-media-start="36.786"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-live">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- the launch card -->
+      <div class="clip shot" data-start="48.148" data-duration="2.41" data-track-index="0">
+        <div class="cam" id="cam-record-a">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-record-a"
+              src="assets/take.mp4"
+              data-start="48.148"
+              data-duration="2.41"
+              data-media-start="41.066"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-record-a">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- the mint, and the Zcash record -->
+      <div class="clip shot" data-start="50.558" data-duration="2.402" data-track-index="0">
+        <div class="cam" id="cam-record-b">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-record-b"
+              src="assets/take.mp4"
+              data-start="50.558"
+              data-duration="2.402"
+              data-media-start="43.476"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-record-b">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="clip card" id="card-coin" data-start="52.96" data-duration="2.3" data-track-index="2">
         <div class="card-in">
           <em class="kicker">three</em>
           <h2><span>The record is on Zcash</span></h2>
         </div>
       </div>
       <!-- the coin has a page -->
-      <div class="cam" id="shot-coin">
-        <video
-          class="clip"
-          id="v-coin"
-          src="assets/take.mp4"
-          data-start="46.208"
-          data-duration="6.613"
-          data-media-start="40.595"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
+      <div class="clip shot" data-start="55.26" data-duration="5.318" data-track-index="0">
+        <div class="cam" id="cam-coin">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-coin"
+              src="assets/take.mp4"
+              data-start="55.26"
+              data-duration="5.318"
+              data-media-start="48.012"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-coin">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <!-- naming the Zcash address that may claim it -->
-      <div class="cam" id="shot-burn">
-        <video
-          class="clip"
-          id="v-burn"
-          src="assets/take.mp4"
-          data-start="52.821"
-          data-duration="11.22"
-          data-media-start="47.208"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
+      <!-- issued, claimed, not yet claimed -->
+      <div class="clip shot" data-start="60.578" data-duration="2.805" data-track-index="0">
+        <div class="cam" id="cam-figures">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-figures"
+              src="assets/take.mp4"
+              data-start="60.578"
+              data-duration="2.805"
+              data-media-start="53.33"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-figures">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <!-- burned, and the claim record it produced -->
-      <div class="cam" id="shot-burned">
-        <video
-          class="clip"
-          id="v-burned"
-          src="assets/take.mp4"
-          data-start="64.041"
-          data-duration="5.704"
-          data-media-start="58.428"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
-      </div>
-      <div class="clip card" id="card-claim" data-start="69.745" data-duration="2.4" data-track-index="1">
+      <div class="clip card" id="card-burn-a" data-start="63.383" data-duration="2.3" data-track-index="2">
         <div class="card-in">
           <em class="kicker">four</em>
-          <h2><span>Claim it, shielded</span></h2>
+          <h2><span>Burn it, claim it back</span></h2>
+        </div>
+      </div>
+      <!-- the Zcash address that may claim it -->
+      <div class="clip shot" data-start="65.683" data-duration="2.999" data-track-index="0">
+        <div class="cam" id="cam-burn-a">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-burn-a"
+              src="assets/take.mp4"
+              data-start="65.683"
+              data-duration="2.999"
+              data-media-start="56.135"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-burn-a">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- the amount -->
+      <div class="clip shot" data-start="68.682" data-duration="6.708" data-track-index="0">
+        <div class="cam" id="cam-burn-b">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-burn-b"
+              src="assets/take.mp4"
+              data-start="68.682"
+              data-duration="6.708"
+              data-media-start="59.134"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-burn-b">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- burned -->
+      <div class="clip shot" data-start="75.39" data-duration="4.239" data-track-index="0">
+        <div class="cam" id="cam-burned">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-burned"
+              src="assets/take.mp4"
+              data-start="75.39"
+              data-duration="4.239"
+              data-media-start="65.842"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-burned">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- nobody can take this claim from you -->
+      <div class="clip shot" data-start="79.629" data-duration="1.915" data-track-index="0">
+        <div class="cam" id="cam-burned-b">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-burned-b"
+              src="assets/take.mp4"
+              data-start="79.629"
+              data-duration="1.915"
+              data-media-start="70.081"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-burned-b">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- the claim record -->
+      <div class="clip shot" data-start="81.544" data-duration="2.308" data-track-index="0">
+        <div class="cam" id="cam-claim-a">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-claim-a"
+              src="assets/take.mp4"
+              data-start="81.544"
+              data-duration="2.308"
+              data-media-start="71.996"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-claim-a">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
         </div>
       </div>
       <!-- published to Zcash -->
-      <div class="cam" id="shot-claim">
-        <video
-          class="clip"
-          id="v-claim"
-          src="assets/take.mp4"
-          data-start="72.145"
-          data-duration="8.967"
-          data-media-start="64.132"
-          data-track-index="0"
-          muted
-          playsinline
-        ></video>
-      </div>
-      <div class="clip card" id="card-end" data-start="81.112" data-duration="4.6" data-track-index="1">
-        <div class="card-in">
-          
-          <h2><span>Public issuance.</span>
-          <span>Private ownership.</span></h2>
+      <div class="clip shot" data-start="83.852" data-duration="5.067" data-track-index="0">
+        <div class="cam" id="cam-claim-b">
+          <div class="plate">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-claim-b"
+              src="assets/take.mp4"
+              data-start="83.852"
+              data-duration="5.067"
+              data-media-start="74.304"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-claim-b">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
         </div>
       </div>
+      <!-- the claim, on Zcash -->
+      <div class="clip shot" data-start="88.919" data-duration="3.206" data-track-index="0">
+        <div class="cam" id="cam-close">
+          <div class="plate tilted">
+            <div class="chrome"><i></i><i></i><i></i></div>
+            <video
+              class="screen"
+              id="v-close"
+              src="assets/take.mp4"
+              data-start="88.919"
+              data-duration="3.206"
+              data-media-start="79.371"
+              muted
+              playsinline
+            ></video>
+            <div class="ptr" id="ptr-close">
+              <svg viewBox="0 0 24 34"><path d="M2 1.6 L2 28.4 L8.9 22.1 L13.2 32.4 L17.6 30.6 L13.4 20.6 L22 20.1 Z"/></svg>
+              <span class="ring"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="clip card" id="card-end" data-start="92.125" data-duration="4.4" data-track-index="2">
+        <div class="card-in">
+          <h2><span>Public issuance.</span>
+            <span>Private ownership.</span></h2>
+        </div>
+      </div>
+
+      <div class="vignette"></div>
     </div>
     <script>
       const tl = gsap.timeline({ paused: true });
 
-  tl.fromTo("#card-open .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0.15);
-  tl.fromTo("#card-open h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 0.3);
-  tl.to("#card-open .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 3.15);
-  tl.fromTo("#shot-open", { scale: 1.06, x: 0, y: 0 }, { scale: 1, x: 0, y: 0, duration: 5.438, ease: "sine.inOut" }, 3.6);
-  tl.fromTo("#card-form .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 9.188);
-  tl.fromTo("#card-form h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 9.338000000000001);
-  tl.to("#card-form .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 10.888);
-  tl.fromTo("#shot-form", { scale: 1.196, x: 0, y: -59.2 }, { scale: 1.5652, x: 0, y: 122.1, duration: 14.824, ease: "sine.inOut" }, 11.338);
-  tl.fromTo("#shot-pairs", { scale: 1.5, x: 0, y: -270 }, { scale: 1.5652, x: 0, y: -305.2, duration: 4.556, ease: "sine.inOut" }, 26.162);
-  tl.fromTo("#card-submit .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 30.868);
-  tl.fromTo("#card-submit h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 31.018);
-  tl.to("#card-submit .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 32.568);
-  tl.fromTo("#shot-submit", { scale: 1.7, x: 0, y: -378 }, { scale: 2, x: 50, y: -540, duration: 7.083, ease: "sine.inOut" }, 33.018);
-  tl.fromTo("#shot-record", { scale: 1.12, x: 0, y: -60 }, { scale: 1.6364, x: 0, y: -274.9, duration: 3.707, ease: "sine.inOut" }, 40.101);
-  tl.fromTo("#card-coin .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 43.958);
-  tl.fromTo("#card-coin h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 44.108);
-  tl.to("#card-coin .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 45.758);
-  tl.fromTo("#shot-coin", { scale: 1.35, x: 189, y: 189 }, { scale: 1.04, x: 0, y: 0, duration: 6.613, ease: "sine.inOut" }, 46.208);
-  tl.fromTo("#shot-burn", { scale: 1.0445, x: 0, y: -24 }, { scale: 1.0887, x: 0, y: -47.9, duration: 11.22, ease: "sine.inOut" }, 52.821);
-  tl.fromTo("#shot-burned", { scale: 1.7, x: 302.6, y: 232.9 }, { scale: 1.0998, x: -9.9, y: -53.9, duration: 5.704, ease: "sine.inOut" }, 64.041);
-  tl.fromTo("#card-claim .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 69.89500000000001);
-  tl.fromTo("#card-claim h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 70.045);
-  tl.to("#card-claim .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 71.695);
-  tl.fromTo("#shot-claim", { scale: 1.4211, x: 153.5, y: -184.7 }, { scale: 1.0998, x: -9.9, y: -53.9, duration: 8.967, ease: "sine.inOut" }, 72.145);
-  tl.fromTo("#card-end h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 81.41199999999999);
-  tl.to("#card-end .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 85.262);
+  tl.fromTo("#card-open .kicker", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.46, ease: "power2.out", immediateRender: false }, 0.16);
+  tl.fromTo("#card-open h2 span", { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.58, stagger: 0.09, ease: "power3.out", immediateRender: false }, 0.3);
+  tl.to("#card-open .card-in", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, 3.36);
+  tl.fromTo("#cam-open", { scale: 1, x: 0, y: 0 }, { scale: 1.008, x: 0, y: 0, duration: 8.239, ease: "none", immediateRender: false }, 3.8);
+  tl.set("#ptr-open", { x: 784, y: 546.84, autoAlpha: 0 }, 3.8);
+  tl.fromTo("#ptr-open", { x: 784, y: 546.84 }, { x: 1443.54, y: 35.28, duration: 0.52, ease: "power2.inOut", immediateRender: false }, 5.416);
+  tl.fromTo("#ptr-open", { x: 1443.54, y: 35.28 }, { x: 784, y: 433.16, duration: 0.52, ease: "power2.inOut", immediateRender: false }, 6.932);
+  tl.fromTo("#ptr-open svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 5.963);
+  tl.to("#ptr-open svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 6.033);
+  tl.fromTo("#ptr-open .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 5.963);
+  tl.fromTo("#ptr-open svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 7.849);
+  tl.to("#ptr-open svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 7.919);
+  tl.fromTo("#ptr-open .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 7.849);
+  tl.fromTo("#card-form-a .kicker", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.46, ease: "power2.out", immediateRender: false }, 12.199);
+  tl.fromTo("#card-form-a h2 span", { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.58, stagger: 0.09, ease: "power3.out", immediateRender: false }, 12.339);
+  tl.to("#card-form-a .card-in", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, 13.799);
+  tl.fromTo("#cam-form-a", { scale: 0.9563, x: 0, y: -10.739 }, { scale: 1.0283, x: 0, y: -12.487, duration: 0.42, ease: "power3.out", immediateRender: false }, 14.239);
+  tl.fromTo("#cam-form-a", { scale: 1.0283, x: 0, y: -12.487 }, { scale: 1.0324, x: 0, y: -12.487, duration: 4.093, ease: "none", immediateRender: false }, 14.659);
+  tl.set("#ptr-form-a", { x: 784, y: 433.16, autoAlpha: 1 }, 14.239);
+  tl.fromTo("#ptr-form-a", { x: 784, y: 433.16 }, { x: 769.3, y: 392.98, duration: 0.316, ease: "power2.inOut", immediateRender: false }, 15.155);
+  tl.fromTo("#ptr-form-a svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 15.952);
+  tl.to("#ptr-form-a svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 16.022);
+  tl.fromTo("#ptr-form-a .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 15.952);
+  tl.fromTo("#cam-form-b", { scale: 1.5438, x: 0, y: 13.562 }, { scale: 1.66, x: 0, y: 15.77, duration: 0.42, ease: "power3.out", immediateRender: false }, 18.752);
+  tl.fromTo("#cam-form-b", { scale: 1.66, x: 0, y: 15.77 }, { scale: 1.6666, x: 0, y: 15.77, duration: 4.38, ease: "none", immediateRender: false }, 19.172);
+  tl.set("#ptr-form-b", { x: 769.3, y: 392.98, autoAlpha: 1 }, 18.752);
+  tl.fromTo("#ptr-form-b", { x: 769.3, y: 392.98 }, { x: 769.3, y: 466.48, duration: 0.328, ease: "power2.inOut", immediateRender: false }, 19.322);
+  tl.fromTo("#ptr-form-b", { x: 769.3, y: 466.48 }, { x: 769.3, y: 541.94, duration: 0.329, ease: "power2.inOut", immediateRender: false }, 23.172);
+  tl.fromTo("#ptr-form-b svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 20.089);
+  tl.to("#ptr-form-b svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 20.159);
+  tl.fromTo("#ptr-form-b .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 20.089);
+  tl.fromTo("#cam-form-c", { scale: 1.5, x: 0, y: 14.25 }, { scale: 1.512, x: 0, y: 14.25, duration: 5.722, ease: "none", immediateRender: false }, 23.552);
+  tl.set("#ptr-form-c", { x: 769.3, y: 532.097, autoAlpha: 1 }, 23.552);
+  tl.fromTo("#ptr-form-c", { x: 769.3, y: 466.48 }, { x: 769.3, y: 541.94, duration: 0.329, ease: "power2.inOut", immediateRender: false }, 23.552);
+  tl.fromTo("#ptr-form-c svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 23.88);
+  tl.to("#ptr-form-c svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 23.95);
+  tl.fromTo("#ptr-form-c .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 23.88);
+  tl.fromTo("#cam-form-d", { scale: 1.2462, x: 0, y: 10.948 }, { scale: 1.34, x: 0, y: 12.73, duration: 0.42, ease: "power3.out", immediateRender: false }, 29.274);
+  tl.fromTo("#cam-form-d", { scale: 1.34, x: 0, y: 12.73 }, { scale: 1.3454, x: 0, y: 12.73, duration: 3.176, ease: "none", immediateRender: false }, 29.694);
+  tl.set("#ptr-form-d", { x: 769.3, y: 541.94, autoAlpha: 1 }, 29.274);
+  tl.fromTo("#ptr-form-d", { x: 769.3, y: 541.94 }, { x: 769.3, y: 656.6, duration: 0.344, ease: "power2.inOut", immediateRender: false }, 31.076);
+  tl.fromTo("#ptr-form-d svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 31.786);
+  tl.to("#ptr-form-d svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 31.856);
+  tl.fromTo("#ptr-form-d .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 31.786);
+  tl.fromTo("#card-pairs-a .kicker", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.46, ease: "power2.out", immediateRender: false }, 33.03);
+  tl.fromTo("#card-pairs-a h2 span", { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.58, stagger: 0.09, ease: "power3.out", immediateRender: false }, 33.17);
+  tl.to("#card-pairs-a .card-in", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, 34.63);
+  tl.fromTo("#cam-pairs-a", { scale: 1.3206, x: 0, y: -159.289 }, { scale: 1.42, x: 0, y: -185.22, duration: 0.42, ease: "power3.out", immediateRender: false }, 35.07);
+  tl.fromTo("#cam-pairs-a", { scale: 1.42, x: 0, y: -185.22 }, { scale: 1.4257, x: 0, y: -185.22, duration: 2.3, ease: "none", immediateRender: false }, 35.49);
+  tl.set("#ptr-pairs-a", { x: 769.3, y: 656.6, autoAlpha: 1 }, 35.07);
+  tl.fromTo("#ptr-pairs-a", { x: 769.3, y: 656.6 }, { x: 770.28, y: 740.88, duration: 0.332, ease: "power2.inOut", immediateRender: false }, 37.093);
+  tl.fromTo("#cam-pairs-b", { scale: 1.581, x: 0, y: -265.482 }, { scale: 1.7, x: 0, y: -308.7, duration: 0.42, ease: "power3.out", immediateRender: false }, 37.79);
+  tl.fromTo("#cam-pairs-b", { scale: 1.7, x: 0, y: -308.7 }, { scale: 1.7068, x: 0, y: -308.7, duration: 2.473, ease: "none", immediateRender: false }, 38.21);
+  tl.set("#ptr-pairs-b", { x: 770.28, y: 740.88, autoAlpha: 1 }, 37.79);
+  tl.fromTo("#ptr-pairs-b svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 37.807);
+  tl.to("#ptr-pairs-b svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 37.877);
+  tl.fromTo("#ptr-pairs-b .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 37.807);
+  tl.fromTo("#cam-submit", { scale: 1.5438, x: 0, y: -250.312 }, { scale: 1.66, x: 0, y: -291.06, duration: 0.42, ease: "power3.out", immediateRender: false }, 40.683);
+  tl.fromTo("#cam-submit", { scale: 1.66, x: 0, y: -291.06 }, { scale: 1.6666, x: 0, y: -291.06, duration: 1.565, ease: "none", immediateRender: false }, 41.103);
+  tl.set("#ptr-submit", { x: 770.28, y: 740.88, autoAlpha: 1 }, 40.683);
+  tl.fromTo("#cam-live", { scale: 1.6368, x: 0, y: -288.238 }, { scale: 1.76, x: 0, y: -335.16, duration: 0.42, ease: "power3.out", immediateRender: false }, 42.668);
+  tl.fromTo("#cam-live", { scale: 1.76, x: 0, y: -335.16 }, { scale: 1.767, x: 0, y: -335.16, duration: 5.06, ease: "none", immediateRender: false }, 43.088);
+  tl.set("#ptr-live", { x: 770.28, y: 740.88, autoAlpha: 1 }, 42.668);
+  tl.fromTo("#cam-record-a", { scale: 1.08, x: 0, y: -40 }, { scale: 1.0886, x: 0, y: -40, duration: 2.41, ease: "none", immediateRender: false }, 48.148);
+  tl.set("#ptr-record-a", { x: 770.28, y: 740.88, autoAlpha: 1 }, 48.148);
+  tl.fromTo("#cam-record-b", { scale: 1.5438, x: 0, y: -145.929 }, { scale: 1.66, x: 0, y: -169.685, duration: 0.42, ease: "power3.out", immediateRender: false }, 50.558);
+  tl.fromTo("#cam-record-b", { scale: 1.66, x: 0, y: -169.685 }, { scale: 1.6666, x: 0, y: -169.685, duration: 1.982, ease: "none", immediateRender: false }, 50.978);
+  tl.set("#ptr-record-b", { x: 770.28, y: 740.88, autoAlpha: 1 }, 50.558);
+  tl.fromTo("#card-coin .kicker", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.46, ease: "power2.out", immediateRender: false }, 53.12);
+  tl.fromTo("#card-coin h2 span", { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.58, stagger: 0.09, ease: "power3.out", immediateRender: false }, 53.26);
+  tl.to("#card-coin .card-in", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, 54.82);
+  tl.fromTo("#cam-coin", { scale: 1.2462, x: 176.179, y: 128.948 }, { scale: 1.34, x: 204.859, y: 149.94, duration: 0.42, ease: "power3.out", immediateRender: false }, 55.26);
+  tl.fromTo("#cam-coin", { scale: 1.34, x: 204.859, y: 149.94 }, { scale: 1.3454, x: 204.859, y: 149.94, duration: 4.898, ease: "none", immediateRender: false }, 55.68);
+  tl.set("#ptr-coin", { x: 770.28, y: 740.88, autoAlpha: 1 }, 55.26);
+  tl.fromTo("#cam-figures", { scale: 1, x: 0, y: 0 }, { scale: 1.008, x: 0, y: 0, duration: 2.805, ease: "none", immediateRender: false }, 60.578);
+  tl.set("#ptr-figures", { x: 770.28, y: 740.88, autoAlpha: 1 }, 60.578);
+  tl.fromTo("#ptr-figures", { x: 770.28, y: 740.88 }, { x: 504.7, y: 408.66, duration: 0.464, ease: "power2.inOut", immediateRender: false }, 61.686);
+  tl.fromTo("#ptr-figures svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 62.228);
+  tl.to("#ptr-figures svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 62.298);
+  tl.fromTo("#ptr-figures .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 62.228);
+  tl.fromTo("#card-burn-a .kicker", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.46, ease: "power2.out", immediateRender: false }, 63.543);
+  tl.fromTo("#card-burn-a h2 span", { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.58, stagger: 0.09, ease: "power3.out", immediateRender: false }, 63.683);
+  tl.to("#card-burn-a .card-in", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, 65.243);
+  tl.fromTo("#cam-burn-a", { scale: 1.0974, x: 0, y: -59.478 }, { scale: 1.18, x: 0, y: -69.16, duration: 0.42, ease: "power3.out", immediateRender: false }, 65.683);
+  tl.fromTo("#cam-burn-a", { scale: 1.18, x: 0, y: -69.16 }, { scale: 1.1847, x: 0, y: -69.16, duration: 2.579, ease: "none", immediateRender: false }, 66.103);
+  tl.set("#ptr-burn-a", { x: 504.7, y: 408.66, autoAlpha: 1 }, 65.683);
+  tl.fromTo("#cam-burn-b", { scale: 1.26, x: 0, y: -96.692 }, { scale: 1.2701, x: 0, y: -96.692, duration: 6.708, ease: "none", immediateRender: false }, 68.682);
+  tl.set("#ptr-burn-b", { x: 504.7, y: 408.66, autoAlpha: 1 }, 68.682);
+  tl.fromTo("#ptr-burn-b", { x: 504.7, y: 408.66 }, { x: 504.7, y: 518.42, duration: 0.342, ease: "power2.inOut", immediateRender: false }, 69.99);
+  tl.fromTo("#ptr-burn-b svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 70.535);
+  tl.to("#ptr-burn-b svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 70.605);
+  tl.fromTo("#ptr-burn-b .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 70.535);
+  tl.fromTo("#cam-burned", { scale: 1.4508, x: 193.271, y: 158.685 }, { scale: 1.56, x: 224.734, y: 184.517, duration: 0.42, ease: "power3.out", immediateRender: false }, 75.39);
+  tl.fromTo("#cam-burned", { scale: 1.56, x: 224.734, y: 184.517 }, { scale: 1.5662, x: 224.734, y: 184.517, duration: 3.819, ease: "none", immediateRender: false }, 75.81);
+  tl.set("#ptr-burned", { x: 504.7, y: 518.42, autoAlpha: 1 }, 75.39);
+  tl.fromTo("#cam-burned-b", { scale: 1.3, x: -11.466, y: 132.3 }, { scale: 1.3104, x: -11.466, y: 132.3, duration: 1.915, ease: "none", immediateRender: false }, 79.629);
+  tl.set("#ptr-burned-b", { x: 504.7, y: 518.42, autoAlpha: 1 }, 79.629);
+  tl.fromTo("#cam-claim-a", { scale: 1.2834, x: -10.468, y: -110.847 }, { scale: 1.38, x: -12.172, y: -128.892, duration: 0.42, ease: "power3.out", immediateRender: false }, 81.544);
+  tl.fromTo("#cam-claim-a", { scale: 1.38, x: -12.172, y: -128.892 }, { scale: 1.3855, x: -12.172, y: -128.892, duration: 1.888, ease: "none", immediateRender: false }, 81.964);
+  tl.set("#ptr-claim-a", { x: 504.7, y: 518.42, autoAlpha: 1 }, 81.544);
+  tl.fromTo("#ptr-claim-a", { x: 504.7, y: 518.42 }, { x: 356.72, y: 568.4, duration: 0.36, ease: "power2.inOut", immediateRender: false }, 82.855);
+  tl.fromTo("#ptr-claim-a svg", { scale: 1 }, { scale: 0.88, duration: 0.07, ease: "power2.out", immediateRender: false }, 83.387);
+  tl.to("#ptr-claim-a svg", { scale: 1, duration: 0.07, ease: "power2.in" }, 83.457);
+  tl.fromTo("#ptr-claim-a .ring", { scale: 0, autoAlpha: 0.45 }, { scale: 1, autoAlpha: 0, duration: 0.32, ease: "power2.out", immediateRender: false }, 83.387);
+  tl.fromTo("#cam-claim-b", { scale: 1.28, x: -11.29, y: -123.48 }, { scale: 1.2902, x: -11.29, y: -123.48, duration: 5.067, ease: "none", immediateRender: false }, 83.852);
+  tl.set("#ptr-claim-b", { x: 356.72, y: 568.4, autoAlpha: 1 }, 83.852);
+  tl.fromTo("#cam-close", { scale: 1, x: 0, y: 0 }, { scale: 1.008, x: 0, y: 0, duration: 3.206, ease: "none", immediateRender: false }, 88.919);
+  tl.set("#ptr-close", { x: 356.72, y: 568.4, autoAlpha: 0 }, 88.919);
+  tl.fromTo("#card-end h2 span", { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.58, stagger: 0.09, ease: "power3.out", immediateRender: false }, 92.425);
+  tl.to("#card-end .card-in", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, 96.085);
+  tl.fromTo(".bloom", { xPercent: -1.1, yPercent: -0.5 }, { xPercent: 1.1, yPercent: 0.5, duration: 96.525, ease: "none", immediateRender: false }, 0);
 
       window.__timelines = window.__timelines || {};
       window.__timelines["main"] = tl;

@@ -1,0 +1,17 @@
+This is Ziron. You launch a coin on Solana, and its record is written to Zcash.
+
+A launch starts the way any launch does. A name, a ticker, an image.
+
+What's different is what it's priced in. A hundred and sixty-nine assets are available, read live from the chain rather than a list we maintain. This one settles against Zcash itself.
+
+Your wallet signs it. Nothing here holds a key.
+
+The coin is live, and its asset ID is the hash of the Zcash transaction that registered it. The identity and the record are the same object.
+
+It has a page now. Total ever issued. Claims accepted. Burns not yet claimed. Every figure computed from public data on two chains.
+
+To hold it privately, you burn it. The memo names the Zcash address permitted to claim it, before the transaction is ever signed, so the credit cannot be redirected. Not by anyone, including us.
+
+Then you publish the claim. One record, on Zcash, permanent.
+
+Public issuance. Private ownership.
