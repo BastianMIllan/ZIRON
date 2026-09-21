@@ -15,3 +15,6 @@ ash/crypto/target/
 # Prepared claims. These hold a viewing key, an rseed and a commitment — enough
 # to track a note, and not a thing to publish.
 .ziron/
+
+# Scratch pulled by research agents, not part of the project.
+zip-*.md
