@@ -20,7 +20,8 @@
     "build:token": "esbuild web/js/token.js --bundle --minify --format=esm --outfile=web/js/token.bundle.js",
     "index": "node node/index-chain.mjs",
     "index:empty": "node node/index-chain.mjs --empty",
-    "claim": "node ash/bin/claim.mjs"
+    "claim": "node ash/bin/claim.mjs",
+    "claim:t": "node ash/bin/claim-t.mjs"
   },
   "dependencies": {
     "@noble/curves": "^2.4.0",
