@@ -469,6 +469,52 @@ function wireCreate() {
       status.className = 'launch-status ok';
       status.textContent =
         `${spec.record.length}-byte GENESIS record for ${spec.symbol || 'an unnamed asset'} at ${spec.rateNum}:${spec.rateDen}.`;
+
+      // Registering has to be reachable from here too. Someone who launched
+      // and then navigated away — or who launched on pump.fun directly — would
+      // otherwise have a record and nowhere to put it.
+      let actions = document.getElementById('own-register-actions');
+      if (!actions) {
+        actions = node('div', 'burn-actions');
+        actions.id = 'own-register-actions';
+        $('launch-record').after(actions);
+      }
+      const regStatus = node('p', 'launch-status');
+      const regBtn = node('button', 'btn btn-primary', 'Register on Zcash');
+      regBtn.type = 'button';
+      actions.replaceChildren(regBtn, regStatus);
+
+      regBtn.addEventListener('click', async () => {
+        regBtn.disabled = true;
+        regStatus.className = 'launch-status';
+        regStatus.textContent = 'Publishing the GENESIS record on Zcash…';
+        try {
+          const r = await fetch('/api/register', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              mint: spec.mintB58,
+              symbol: spec.symbol,
+              decimals: spec.decimals,
+              rateNum: spec.rateNum,
+              rateDen: spec.rateDen,
+            }),
+          });
+          const done = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(done.error ?? `the relay answered ${r.status}`);
+          regStatus.className = 'launch-status ok';
+          regStatus.textContent = done.already ? 'Already registered.' : 'Registered on Zcash.';
+          const a = node('a', 'btn btn-primary', 'View the registration on Zcash');
+          a.href = done.explorer;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          actions.replaceChildren(a, regStatus);
+        } catch (err2) {
+          regBtn.disabled = false;
+          regStatus.className = 'launch-status err';
+          regStatus.textContent = err2.message;
+        }
+      });
     } catch (err) {
       $('launch-record').textContent = '';
       status.className = 'launch-status err';
