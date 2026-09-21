@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { ZcashRpc, scanRange, buildRegistry } from '../ash/src/scan.js';
 import { assetList, supplyOf, claimRoot, ZCASH_DEPTH } from '../ash/src/indexer.js';
 import { SolanaRpc, createBurnSource, MAINNET as SOLANA_MAINNET } from '../ash/src/solana.js';
-import { b58, unhex } from '../ash/src/util.js';
+import { decode, OP } from '../ash/src/envelope.js';
+import { b58, unhex, hex } from '../ash/src/util.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const OUT = root + 'web/data/registry.json';
@@ -26,6 +27,26 @@ const flag = (name, fallback = null) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const has = (name) => args.includes(name);
+
+// Flags win; environment is the fallback. Render passes configuration as
+// environment variables, and a deploy should need no argv editing.
+const conf = (name, env, fallback = null) => flag(name, process.env[env] ?? fallback);
+
+/**
+ * The RPC URL as it is safe to publish. registry.json is served to the world,
+ * so a URL carrying credentials — userinfo, or a gateway's ?apikey= — must not
+ * be written into it verbatim.
+ */
+const redact = (url) => {
+  try {
+    const u = new URL(url);
+    if (u.username || u.password) { u.username = ''; u.password = ''; }
+    for (const k of [...u.searchParams.keys()]) u.searchParams.set(k, 'REDACTED');
+    return u.toString();
+  } catch {
+    return null;
+  }
+};
 
 const gold = (s) => `\x1b[38;5;214m${s}\x1b[0m`;
 const dim = (s) => `\x1b[2m${s}\x1b[0m`;
@@ -51,10 +72,10 @@ function emptyRegistry(reason) {
 async function main() {
   await mkdir(root + 'web/data', { recursive: true });
 
-  if (has('--empty') || !flag('--zcash')) {
+  if (has('--empty') || !conf('--zcash', 'ZCASH_RPC')) {
     const reason = has('--empty')
       ? 'Written empty on request.'
-      : 'No Zcash node configured. Pass --zcash <rpc url> to index a real chain.';
+      : 'No Zcash node configured. Set ZCASH_RPC, or pass --zcash <rpc url>, to index a real chain.';
     const registry = emptyRegistry(reason);
     await writeFile(OUT, JSON.stringify(registry, null, 2));
     console.log(gold('\n  ASH registry — empty\n'));
@@ -63,10 +84,15 @@ async function main() {
     return;
   }
 
-  const zcashUrl = flag('--zcash');
-  const solanaUrl = flag('--solana', SOLANA_MAINNET);
-  const pace = Number(flag('--pace', '0'));
-  const rpc = new ZcashRpc(zcashUrl, { minIntervalMs: pace });
+  const zcashUrl = conf('--zcash', 'ZCASH_RPC');
+  const solanaUrl = conf('--solana', 'SOLANA_RPC', SOLANA_MAINNET);
+  const pace = Number(conf('--pace', 'INDEX_PACE', '0'));
+  // Gateways such as Tatum authenticate with a header rather than Basic auth.
+  const key = process.env.ZCASH_RPC_KEY || null;
+  const rpc = new ZcashRpc(zcashUrl, {
+    minIntervalMs: pace,
+    headers: key ? { 'x-api-key': key } : null,
+  });
 
   console.log(gold('\n  ASH registry — indexing\n'));
   const info = await rpc.blockchainInfo();
@@ -85,7 +111,7 @@ async function main() {
   // Never index the unconfirmed tip: records below the confirmation depth are
   // held, not counted, and a registry that included them could be reorganised.
   const to = Number(flag('--to', String(Math.max(0, tip - ZCASH_DEPTH))));
-  const from = Number(flag('--from', String(Math.max(0, to - Number(flag('--window', '2000'))))));
+  const from = Number(flag('--from', String(Math.max(0, to - Number(conf('--window', 'INDEX_WINDOW', '2000'))))));
   if (from > to) throw new Error(`--from ${from} is above --to ${to}`);
   console.log(`  scanning     ${from.toLocaleString('en-US')} … ${to.toLocaleString('en-US')}  ${dim(`(${to - from + 1} blocks, depth ${ZCASH_DEPTH})`)}`);
 
@@ -99,10 +125,47 @@ async function main() {
   if (stats.warning) console.log(red('  ' + stats.warning));
   for (const e of stats.errors) console.log(dim('    ! ' + e));
 
-  // Resolve every cited burn on Solana. Only the burns a CLAIM actually names
-  // are fetched, so this stays cheap even on a rate-limited endpoint.
-  const solana = new SolanaRpc(solanaUrl, { minIntervalMs: 220 });
-  const burns = createBurnSource(solana, {});
+  // A CLAIM cites burn_ref = H(signature), and a hash does not run backwards:
+  // the only way to resolve one is to index a mint's burns and look the ref up.
+  // So we learn the mints from the GENESIS records just read, index each mint's
+  // burn history on Solana, and hand the merged index to the ledger. Skipping
+  // this step does not produce a smaller registry — it produces one where every
+  // CLAIM is refused at R4 and issued supply is permanently zero.
+  const solana = new SolanaRpc(solanaUrl, { minIntervalMs: Number(conf('--solana-pace', 'SOLANA_PACE', '220')) });
+  const burnLimit = Number(conf('--burn-limit', 'BURN_LIMIT', '1000'));
+  const mints = genesisMints(records);
+  const index = new Map();
+  const burnStats = { mints: mints.size, fetched: 0, burns: 0, failed: 0, errors: [], byMint: {} };
+
+  if (mints.size) console.log(`
+  solana       indexing burns for ${mints.size} mint${mints.size === 1 ? '' : 's'}`);
+  for (const mintHex of mints) {
+    const mintB58 = b58(unhex(mintHex));
+    const source = createBurnSource(solana, { mint: mintB58 });
+    try {
+      const { stats: s } = await source.scan({ limit: burnLimit });
+      for (const [ref, b] of source.byRef) index.set(ref, b);
+      burnStats.byMint[mintHex] = { burns: s.burns, failed: s.failed };
+      burnStats.fetched += s.fetched;
+      burnStats.burns += s.burns;
+      burnStats.failed += s.failed;
+      for (const e of s.errors) if (burnStats.errors.length < 10) burnStats.errors.push(e);
+      console.log(`  ${dim(mintB58.slice(0, 12) + '…')}  ${s.burns} burns from ${s.fetched} transactions${s.failed ? red(`, ${s.failed} unreadable`) : ''}`);
+    } catch (e) {
+      // A mint we could not index is not a mint with no burns. Say so, and mark
+      // the registry as a lower bound rather than publishing a confident zero.
+      burnStats.failed++;
+      burnStats.errors.push(`${mintB58.slice(0, 12)}…: ${e.message}`);
+      console.log(red(`  ${mintB58.slice(0, 12)}… could not be indexed: ${e.message}`));
+    }
+  }
+  if (burnStats.failed) {
+    burnStats.warning =
+      `${burnStats.failed} Solana lookups failed; claims citing those burns are refused here and issued supply is a lower bound`;
+    console.log(red('  ' + burnStats.warning));
+  }
+
+  const burns = { burn: async (ref) => index.get(ref) ?? null };
   const state = await buildRegistry({ records, solana: burns });
 
   const assets = assetList(state).map((a) => ({
@@ -119,20 +182,29 @@ async function main() {
     height: a.height,
     canonical: a.canonical,
     contested: a.contested,
+    // The Solana mint's decimals, which are what `burned` is denominated in.
+    // Null when no claim under this asset resolved, and then the figure is not
+    // rendered at all rather than rendered in the wrong unit.
+    mintDecimals: state.order.find((c) => c.assetId === a.assetId)?.mintDecimals ?? null,
+    // How many burns of this mint the indexer saw, so "not yet claimed" is a
+    // subtraction rather than a guess. Null when the mint could not be indexed.
+    burnsIndexed: burnStats.byMint[a.mint]?.burns ?? null,
     ...numbers(supplyOf(state, a.assetId)),
   }));
 
   const registry = {
     generatedAt: new Date().toISOString(),
     network: info.chain ?? null,
-    source: { zcash: zcashUrl, solana: solanaUrl },
+    source: { zcash: redact(zcashUrl), solana: redact(solanaUrl) },
     tip,
     scanned: { from, to, ...stats, errors: stats.errors },
+    solanaScan: burnStats,
     assets,
     claims: state.order.map((c) => ({
       assetId: c.assetId, burnRef: c.burnRef, cmx: c.cmx, txid: c.txid,
       height: c.height, entitled: String(c.entitled), burnAmount: String(c.burnAmount),
       signature: c.signature ?? null, slot: c.slot ?? null,
+      mintDecimals: c.mintDecimals ?? null,
     })),
     refused: state.history.filter((h) => !h.ok).map((h) => ({
       rule: h.rule, detail: h.detail, txid: h.txid, height: h.height, name: h.name ?? null,
@@ -154,6 +226,16 @@ async function main() {
   console.log(`  issued       ${state.issued}`);
   console.log(`  claim root   ${dim(registry.root)}`);
   console.log(dim(`  written to web/data/registry.json\n`));
+}
+
+/** Every Solana mint named by a GENESIS record in this scan. */
+function genesisMints(records) {
+  const mints = new Set();
+  for (const r of records) {
+    const env = decode(r.opReturn);
+    if (env.ok && env.op === OP.GENESIS) mints.add(hex(env.mint));
+  }
+  return mints;
 }
 
 const numbers = (s) => ({

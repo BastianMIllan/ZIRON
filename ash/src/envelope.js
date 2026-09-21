@@ -73,6 +73,16 @@ const must = (b, n, name) => {
   return b;
 };
 
+/**
+ * Does this payload even claim to be ASH? Other protocols put data in
+ * OP_RETURN too, and one of theirs is not a malformed record of ours — it is
+ * none of our business. decode() checks the length before the magic, so it
+ * answers R3 for a short foreign payload; anything deciding whether a payload
+ * is ours must ask this instead.
+ */
+export const isAsh = (bytes) =>
+  bytes instanceof Uint8Array && bytes.length >= HEADER && eq(bytes.subarray(0, 4), MAGIC);
+
 // ---------------------------------------------------------------- decode
 // { ok:true, ...fields, span } or { ok:false, rule, detail }
 

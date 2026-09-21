@@ -1,4 +1,4 @@
-// ASH pad — one asset.
+// $ZIRON pad — one asset.
 //
 // Reads the registry built from real chains. Issuance is the sum of accepted
 // claims times the genesis rate. Holder balances are absent because they are
@@ -41,7 +41,7 @@ try {
 
   function show(registry, d) {
     const sym = d.symbol || '—';
-    document.title = `${sym} — ASH`;
+    document.title = `${sym} — $ZIRON`;
     $('token-status').hidden = true;
     $('token-view').hidden = false;
     document.documentElement.style.setProperty('--tone', tokenAccent(d.assetId));
@@ -59,9 +59,30 @@ try {
 
     $('tk-issued').textContent = units(d.issued, d.decimals);
     $('tk-issued-sym').textContent = sym;
-    $('tk-burned').textContent = units(d.burned, d.decimals);
+
+    // `burned` counts the Solana mint's base units, which are not this asset's.
+    // The mint's own decimals come from the burn transactions; without them the
+    // figure has no scale, and a number in the wrong scale is worse than none.
+    if (d.mintDecimals === null || d.mintDecimals === undefined) {
+      $('tk-burned').textContent = '—';
+      $('tk-burned').title = 'No burn under this asset has been resolved on Solana, so the mint’s decimals are unknown and the amount cannot be scaled.';
+    } else {
+      $('tk-burned').textContent = units(d.burned, d.mintDecimals);
+      $('tk-burned').title = '';
+    }
+
     $('tk-claims').textContent = String(d.claims);
-    $('tk-open').textContent = '—';
+
+    // Burns the indexer saw for this mint, minus the ones a CLAIM has taken.
+    // Null when the mint could not be indexed — then we do not guess.
+    if (typeof d.burnsIndexed === 'number') {
+      const open = Math.max(0, d.burnsIndexed - d.claims);
+      $('tk-open').textContent = String(open);
+      $('tk-open').title = `${d.burnsIndexed} burns of this mint were indexed; ${d.claims} have been claimed.`;
+    } else {
+      $('tk-open').textContent = '—';
+      $('tk-open').title = 'This mint’s burn history could not be indexed, so unclaimed burns are unknown.';
+    }
     $('tk-rate').textContent = d.rateNum + ':' + d.rateDen;
     $('tk-sealed').textContent = d.sealed ? 'sealed' : 'open';
     $('tk-rate-inline').textContent = d.rateNum === d.rateDen ? 'the same amount' : `${d.rateNum}:${d.rateDen}`;
@@ -124,6 +145,12 @@ try {
     }
 
     $('stat-zec').textContent = registry.tip ? registry.tip.toLocaleString('en-US') : '—';
+
+    const chip = document.getElementById('chip-mode');
+    if (chip) {
+      chip.textContent = 'REGISTERED';
+      chip.title = 'This asset was read from a GENESIS record found on Zcash by the $ZIRON indexer.';
+    }
     const prov = node('p', 'privacy-note tk-note', provenance(registry));
     $('token-view').append(prov);
     paintIcons();

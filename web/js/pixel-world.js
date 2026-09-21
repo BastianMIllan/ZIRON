@@ -3,7 +3,7 @@ const fract = (n) => n - Math.floor(n);
 const noise = (n) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
 
 // All effects share a 20 fps clock. The image stays at its native pixel-art scale.
-export function createPixelWorld({ hero, image, paused: initiallyPaused }) {
+export function createPixelWorld({ hero, image, paused: initiallyPaused, scene = false, horizon = .697, desktopHorizon = horizon }) {
   const landscape = document.createElement('canvas');
   landscape.className = 'hero-world';
   landscape.setAttribute('aria-hidden', 'true');
@@ -53,14 +53,18 @@ export function createPixelWorld({ hero, image, paused: initiallyPaused }) {
     if (!image.complete || !image.naturalWidth) return;
     source.width = landscape.width;
     source.height = landscape.height;
-    const scale = Math.max(source.width / image.naturalWidth, source.height / image.naturalHeight);
+    const mobileScene = scene && matchMedia('(max-width: 600px)').matches;
+    const scale = mobileScene ? source.height / image.naturalHeight
+      : Math.max(source.width / image.naturalWidth, source.height / image.naturalHeight);
     const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
     const mobile = hero.clientWidth <= 600;
-    const x = (source.width - width) * (mobile ? .7 : .5);
-    const y = (source.height - height) * (mobile ? .5 : .58);
+    const x = mobileScene ? source.width - width : (source.width - width) * (mobile ? .7 : .5);
+    const y = mobileScene ? 0 : (source.height - height) * (scene ? .5 : mobile ? .5 : .58);
     sourceCtx.imageSmoothingEnabled = false;
+    sourceCtx.fillStyle = '#080909';
+    sourceCtx.fillRect(0, 0, source.width, source.height);
     sourceCtx.drawImage(image, Math.round(x), Math.round(y), Math.ceil(width), Math.ceil(height));
-    waterline = Math.round(y + height * .697);
+    waterline = Math.round(y + height * (scene && !mobileScene ? desktopHorizon : horizon));
     landscape.classList.add('loaded');
     render();
   }
@@ -219,7 +223,7 @@ export function createPixelWorld({ hero, image, paused: initiallyPaused }) {
   }, { passive: true });
   addEventListener('resize', resize, { passive: true });
   new ResizeObserver(resize).observe(hero);
-  image.addEventListener('load', cacheLandscape, { once: true });
+  image.addEventListener('load', cacheLandscape);
   document.addEventListener('visibilitychange', sync);
   addEventListener('pagehide', () => cancelAnimationFrame(raf));
   addEventListener('pageshow', sync);
@@ -228,11 +232,12 @@ export function createPixelWorld({ hero, image, paused: initiallyPaused }) {
     if (paused) render();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-  document.addEventListener('ash:activity', ({ detail }) => {
+  document.addEventListener('ziron:activity', ({ detail }) => {
     if (previousActivity && !paused) {
       for (const [key, selector] of [['burns', '.panel-sol'], ['accepted', '.panel-zec'], ['rejected', '.panel-state']]) {
         if (detail[key] !== previousActivity[key]) {
           const panel = document.querySelector(selector);
+          if (!panel) continue;
           panel.classList.remove('activity-pulse');
           requestAnimationFrame(() => panel.classList.add('activity-pulse'));
         }

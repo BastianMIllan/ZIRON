@@ -16,7 +16,7 @@ export async function refreshModel(model) {
 
 export async function createDemo() {
   const chain = new SimChain();
-  const primary = await chain.genesis({ symbol: 'MEME', decimals: 6, rateNum: 1, rateDen: 1 });
+  const primary = await chain.genesis({ symbol: 'ZIRON', decimals: 6, rateNum: 1, rateDen: 1 });
   const holders = [];
   for (const amount of [4200, 1337, 800, 2500, 640, 1200]) {
     const owner = chain.wallet(`claim-${amount}`);
@@ -47,10 +47,10 @@ export async function createDemo() {
     const burn = await chain.burn(BigInt(amount) * 1000000n, { mint: second.mint });
     await chain.claim(burn, owner, { asset: second });
   }
-  await chain.genesis({ symbol: 'MEME', decimals: 6, rateNum: 1000000, rateDen: 1, mint: primary.mint });
+  await chain.genesis({ symbol: 'ZIRON', decimals: 6, rateNum: 1000000, rateDen: 1, mint: primary.mint });
 
   chain.asset = primary;
-  primary.name = 'Ash Protocol';
+  primary.name = '$ZIRON';
   second.name = 'Doge Shielded';
   const model = { chain, holders, selected: null, primary, selectedAsset: primary.assetId };
   await refreshModel(model);
@@ -123,7 +123,7 @@ export const ATTACKS = [
 export async function runScenario(id) {
   if (!ATTACKS.some(a => a.id === id)) throw new Error('Unknown attack');
   const chain = new SimChain();
-  await chain.genesis();
+  await chain.genesis({ symbol: 'ZIRON' });
   const owner = chain.wallet('sender');
   const buyer = chain.wallet('buyer');
   const second = chain.wallet('second-buyer');
@@ -149,7 +149,7 @@ export async function runScenario(id) {
   } else {
     target = await chain.split(hex(root.cmx), [
       { to: buyer, amount: burn.amount }, { to: second, amount: burn.amount },
-    ], { forgePlanFor: (i, plan) => plan.map((p, k) => ({ cmx: p.cmx, amount: k === i ? burn.amount : 0n })) });
+    ], { forgePlanFor: (i, plan) => plan.map((p, k) => ({ ...p, amount: k === i ? burn.amount : 0n })) });
     recipient = second;
     firstRecipient = buyer;
   }
@@ -166,7 +166,7 @@ export function sampleRecord(model, name) {
   const asset = model.chain.asset;
   const claim = model.state.order[0];
   if (name === 'GENESIS') return encode({ op: OP.GENESIS, mint: unhex(asset.mint),
-    decimals: asset.decimals, rateNum: asset.rateNum, rateDen: asset.rateDen, flags: asset.flags });
+    decimals: asset.decimals, rateNum: asset.rateNum, rateDen: asset.rateDen, flags: asset.flags, symbol: asset.symbol });
   if (name === 'CLAIM') return encode({ op: OP.CLAIM, assetId: unhex(claim.assetId), burnRef: unhex(claim.burnRef), cmx: unhex(claim.cmx) });
   if (name === 'CHECKPOINT') return encode({ op: OP.CHECKPOINT, height: model.state.height,
     count: model.state.order.length, root: unhex(model.root.root) });

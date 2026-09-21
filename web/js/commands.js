@@ -3,11 +3,12 @@ import { RULE_LIST, ruleOf } from '../../ash/src/rules.js';
 import { hex, unhex, units, short } from '../../ash/src/util.js';
 import { publicSupply, verifyHolder, claimProof, sampleRecord, ATTACKS } from './model.js';
 import { showRecord, selectRecord, runAttack } from './ui.js';
+import { protocolText } from './brand.js';
 
 export function registerCommands(term, app) {
   const reg = (name, desc, usage, run) => term.register(name, { desc, usage, run });
   reg('help', 'List commands', 'help', () => {
-    term.head('ASH//1');
+    term.head('$ZIRON//1');
     for (const [name, s] of term.list()) term.print(name.padEnd(12) + s.desc);
   });
   reg('supply', 'Public issuance accounting', 'supply', () => {
@@ -26,7 +27,7 @@ export function registerCommands(term, app) {
     term.print(app.root.root, 't-gold');
     term.print(app.root.leaves + ' claims in chain order; not a root over live notes.');
   });
-  reg('rebuild', 'Replay public records through ASH', 'rebuild', async () => {
+  reg('rebuild', 'Replay public records through $ZIRON', 'rebuild', async () => {
     const before = app.root.root;
     await app.action('rebuild');
     term.print(app.root.root);
@@ -47,7 +48,7 @@ export function registerCommands(term, app) {
     if (args[0] && !['a', 'b'].includes(args[0].toLowerCase())) throw new Error('Use verify a or verify b');
     const r = await verifyHolder(app, args[0]?.toLowerCase() === 'b' ? 1 : 0);
     term.head(r.holder.label + ' / private demo view');
-    term.print((r.ok ? 'VERIFIED' : 'REFUSED ' + r.rule) + ' / ' + units(r.heldAmount) + ' MEME / ' + r.hops.length + ' hops', r.ok ? 't-ok' : 't-err');
+    term.print((r.ok ? 'VERIFIED' : 'REFUSED ' + r.rule) + ' / ' + units(r.heldAmount) + ' ZIRON / ' + r.hops.length + ' hops', r.ok ? 't-ok' : 't-err');
     for (const h of r.hops) term.print(h.kind + ' / ' + short(h.txid) + ' / ' + units(h.amount));
     term.print('Simulated Ironwood primitives. These are fixture notes, not a connected wallet.', 't-dim');
   });
@@ -64,22 +65,22 @@ export function registerCommands(term, app) {
     selectRecord(app, i);
     term.print(app.state.history[i].txid);
   });
-  reg('decode', 'Decode an ASH public record', 'decode <hex>', args => {
+  reg('decode', 'Decode a $ZIRON public record', 'decode <hex>', args => {
     const input = args.join('');
     if (!/^(?:[a-f0-9]{2})+$/i.test(input)) throw new Error('Expected complete hexadecimal bytes');
     const bytes = unhex(input);
     const result = decode(bytes);
-    term.print(result.ok ? result.name + ' / ' + bytes.length + ' bytes' : result.rule + ': ' + result.detail, result.ok ? 't-ok' : 't-err');
+    term.print(result.ok ? result.name + ' / ' + bytes.length + ' bytes' : result.rule + ': ' + protocolText(result.detail), result.ok ? 't-ok' : 't-err');
     showRecord(app, bytes, 'Decoded from terminal input.');
   });
-  reg('encode', 'Encode an ASH sample record', 'encode genesis|claim|pass|checkpoint', args => {
+  reg('encode', 'Encode a $ZIRON sample record', 'encode genesis|claim|pass|checkpoint', args => {
     const bytes = sampleRecord(app, (args[0] ?? 'claim').toUpperCase());
     term.print(hex(bytes), 't-gold');
     term.print(bytes.length + ' bytes / sample only, not broadcast');
-    showRecord(app, bytes, 'Encoded using ash/src/envelope.js.');
+    showRecord(app, bytes, 'Encoded using the shared protocol codec.');
   });
-  reg('rules', 'The fifteen ASH rules', 'rules', () => {
-    for (const r of RULE_LIST) term.print(r.code.padEnd(4) + r.name.padEnd(12) + r.short);
+  reg('rules', 'The fifteen $ZIRON rules', 'rules', () => {
+    for (const r of RULE_LIST) term.print(r.code.padEnd(4) + r.name.padEnd(12) + protocolText(r.short));
   });
   reg('man', 'Explain a rule or privacy boundary', 'man R6|privacy', args => {
     if (args[0]?.toLowerCase() === 'privacy') {
@@ -107,15 +108,15 @@ export function registerCommands(term, app) {
     term.print('Whole transfer: no public record. Split: PASS commitment. Private carrier: 512-byte memo, up to 8 outputs.');
   });
   reg('status', 'Implementation status', 'status', () => {
-    term.print('ASH//1 / no mainnet deployment');
-    term.print('Shared source: ash/src/{envelope,indexer,verify,memo,rules}.js');
+    term.print('$ZIRON//1 / no mainnet deployment');
+    term.print('Shared codec, indexer, verifier, memo format and rule table.');
     term.print('Ironwood cryptography and both chains on this page are simulated.');
     term.print('Live Solana reading exists in the CLI only; the page never connects to a wallet or broadcasts.');
   });
   reg('theme', 'Set gold, phosphor, ice or amber', 'theme <name>', args => {
     if (!['gold', 'phosphor', 'ice', 'amber'].includes(args[0])) throw new Error('theme gold|phosphor|ice|amber');
     document.documentElement.dataset.theme = args[0];
-    try { localStorage.setItem('ash.theme', args[0]); } catch {}
+    try { localStorage.setItem('ziron.theme', args[0]); } catch {}
     term.print('Theme: ' + args[0]);
   });
   reg('open', 'Jump to a section', 'open ledger|holder|mechanism|anatomy|rules|forgery|spec', args => {
@@ -124,7 +125,7 @@ export function registerCommands(term, app) {
     document.getElementById(args[0]).scrollIntoView({ behavior: 'smooth' });
   });
   reg('clear', 'Clear console output', 'clear', () => term.clear());
-  reg('about', 'About ASH', 'about', () => {
+  reg('about', 'About $ZIRON', 'about', () => {
     term.print('Burn on Solana. Hold a shielded note on Zcash. Public issuance, client-side lineage verification.');
   });
 }

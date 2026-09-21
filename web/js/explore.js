@@ -1,4 +1,4 @@
-// ASH pad — the explorer.
+// $ZIRON pad — the explorer.
 //
 // Reads one file: the registry built by `node node/index-chain.mjs` from real
 // chains. There is no fallback and no seeded inventory. Before anything is
@@ -9,6 +9,7 @@ import { tokenArt, tokenAccent } from './art.js';
 import { buildGenesis } from './model-lite.js';
 import { units } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
+import { mountLaunchWorld } from './launch-world.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -18,13 +19,39 @@ const node = (tag, cls, text) => {
   return n;
 };
 
-const compact = (v, decimals = 6) => {
+const compact = (v, decimals) => {
   const n = Number(v) / 10 ** decimals;
   if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
   if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
   if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k';
   return n.toFixed(n < 10 && n > 0 ? 2 : 0);
 };
+
+/**
+ * The one scale every asset in the registry agrees on, or null.
+ *
+ * registry.totals.burned and .issued are sums of base units taken across every
+ * asset. Base units of different assets are different quantities, so the sum
+ * only means something when they all share a scale. When they do not, there is
+ * no number to print here and we print none — a headline figure off by a
+ * factor of ten thousand is worse than a dash.
+ */
+function commonScale(assets, field) {
+  const scales = new Set(assets.map((a) => a[field]).filter((d) => d !== null && d !== undefined));
+  return scales.size === 1 ? [...scales][0] : null;
+}
+
+/** Render a cross-asset total, or a dash that explains itself. */
+function setTotal(id, total, scale, what) {
+  const el = $(id);
+  if (scale === null) {
+    el.textContent = '—';
+    el.title = `These assets do not share a ${what} scale, so their base units do not add up to a single figure. Open an asset to see its own total.`;
+  } else {
+    el.textContent = compact(total, scale);
+    el.title = '';
+  }
+}
 
 const state = { registry: null, sort: 'issued', query: '' };
 
@@ -89,16 +116,26 @@ function visible() {
 /** What the page shows before anyone has launched anything. */
 function emptyState() {
   const box = node('div', 'pad-none');
-  box.append(node('h2', '', 'Nothing has launched yet.'));
-  box.append(node('p', '',
-    'This registry is built from real transactions on Zcash and real burns on Solana. '
-    + 'No asset has been registered, so there is nothing to list. When the first GENESIS '
-    + 'record is mined it will appear here, and not before.'));
+  const copy = node('div', 'empty-copy');
+  const scan = state.registry.scanned;
+  const range = scan && Number.isFinite(scan.from) && Number.isFinite(scan.to)
+    ? `${scan.from.toLocaleString('en-US')}–${scan.to.toLocaleString('en-US')}`
+    : null;
+
+  copy.append(node('h2', '', state.registry.ok ? 'The frontier is open.' : 'Registry unavailable.'));
+  // What the scan proves is that this range holds no $ZIRON record. It does not
+  // prove nothing has ever launched, and the headline must not say it does.
+  copy.append(node('p', '', range
+    ? 'This registry is built from real transactions on Zcash and real burns on Solana. '
+      + `No $ZIRON record was found in blocks ${range}, so there is nothing to list. `
+      + 'Records outside that range are not counted here.'
+    : 'This registry is built from real transactions on Zcash and real burns on Solana. '
+      + 'No range has been indexed yet, so there is nothing to list.'));
 
   const why = node('p', 'privacy-note', state.registry.ok
-    ? (state.registry.reason || 'The indexer found no ASH records in the range it scanned.')
+    ? (state.registry.reason || 'The indexer found no $ZIRON records in the range it scanned.')
     : state.registry.reason);
-  box.append(why);
+  copy.append(why);
 
   const cta = node('div', 'pad-hero-cta');
   const btn = node('button', 'btn btn-primary');
@@ -108,7 +145,12 @@ function emptyState() {
   const link = node('a', 'btn btn-ghost', 'How it works');
   link.href = 'protocol.html';
   cta.append(btn, link);
-  box.append(cta);
+  copy.append(cta);
+  const art = node('img', 'empty-art');
+  art.src = 'assets/ziron-note.png';
+  art.alt = '$ZIRON shielded-note artwork';
+  art.width = 210; art.height = 210; art.loading = 'lazy';
+  box.append(copy, art);
   return box;
 }
 
@@ -127,8 +169,20 @@ function render() {
 
   $('stat-assets').textContent = reg.totals.assets;
   $('stat-claims').textContent = reg.totals.claims;
-  $('stat-burned').textContent = compact(reg.totals.burned);
-  $('stat-issued').textContent = compact(reg.totals.issued);
+  setTotal('stat-burned', reg.totals.burned, commonScale(reg.assets, 'mintDecimals'), 'Solana mint');
+  setTotal('stat-issued', reg.totals.issued, commonScale(reg.assets, 'decimals'), 'asset');
+
+  // The badge is what the registry says, not a constant baked into the HTML.
+  const chip = $('chip-mode');
+  if (chip) {
+    const n = reg.totals.assets;
+    chip.textContent = reg.empty ? 'NO DEPLOYMENT' : `${n} ASSET${n === 1 ? '' : 'S'}`;
+    chip.title = reg.empty
+      ? 'Built from real chains by the $ZIRON indexer. No $ZIRON record was found in the range it scanned.'
+      : `Built from real chains by the $ZIRON indexer. ${n} registered asset${n === 1 ? '' : 's'} in the range it scanned.`;
+    if (!reg.ok) { chip.textContent = 'INDEX OFFLINE'; chip.title = reg.reason; }
+  }
+  if (!reg.ok) for (const id of ['stat-assets', 'stat-claims', 'stat-burned', 'stat-issued']) $(id).textContent = '--';
   $('pad-status').textContent = provenance(reg);
   $('pad-toolbar').hidden = reg.empty;
   paintIcons();
@@ -136,9 +190,17 @@ function render() {
 
 // ── create ─────────────────────────────────────────────────────────
 
+let returnFocus = null;
 function openCreate(open) {
+  if ($('create-modal').hidden === !open) return;
+  if (open) returnFocus = document.activeElement;
   $('create-modal').hidden = !open;
+  document.body.classList.toggle('modal-open', open);
+  document.querySelector('main').inert = open;
+  document.querySelector('.hud').inert = open;
+  document.querySelector('.pad-footer').inert = open;
   if (open) $('launch-mint').focus();
+  else returnFocus?.focus();
 }
 
 function wireCreate() {
@@ -146,7 +208,16 @@ function wireCreate() {
   $('open-create-2').addEventListener('click', () => openCreate(true));
   $('close-create').addEventListener('click', () => openCreate(false));
   $('create-modal').addEventListener('click', e => { if (e.target.id === 'create-modal') openCreate(false); });
-  addEventListener('keydown', e => { if (e.key === 'Escape') openCreate(false); });
+  addEventListener('keydown', e => {
+    if ($('create-modal').hidden) return;
+    if (e.key === 'Escape') openCreate(false);
+    if (e.key === 'Tab') {
+      const controls = [...$('create-modal').querySelectorAll('button, input, a[href]')].filter(el => !el.disabled);
+      const first = controls[0], last = controls.at(-1);
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
 
   $('launch-form').addEventListener('submit', e => {
     e.preventDefault();
@@ -174,16 +245,18 @@ function wireCreate() {
 // ── boot ───────────────────────────────────────────────────────────
 
 try {
+  paintIcons();
+  mountLaunchWorld();
+  wireCreate();
   state.registry = await loadRegistry();
   render();
-  wireCreate();
 
   $('pad-search').addEventListener('input', e => { state.query = e.target.value; render(); });
   $('pad-sort').addEventListener('click', e => {
     const btn = e.target.closest('[data-sort]');
     if (!btn) return;
     state.sort = btn.dataset.sort;
-    [...$('pad-sort').children].forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+    [...$('pad-sort').children].forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
     render();
   });
 

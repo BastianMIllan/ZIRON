@@ -138,6 +138,9 @@ export async function applyRecord(state, rec, ctx = {}) {
   const claim = {
     burnRef: ref, assetId: assetKey, cmx, txid: rec.txid, height: rec.height,
     index: rec.index ?? 0, burnAmount: burn.amount, entitled, signature: burn.signature, slot: burn.slot,
+    // burnAmount is in the Solana mint's base units, which are not the asset's.
+    // Carry the mint's own decimals or nobody downstream can render it.
+    mintDecimals: burn.decimals ?? null,
   };
   state.claims.set(ref, claim);
   state.order.push(claim);

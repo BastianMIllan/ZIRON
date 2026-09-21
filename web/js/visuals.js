@@ -84,7 +84,7 @@ async function mountSeal() {
     const foil = new Mesh(new PlaneGeometry(2.56, 2.56), new MeshStandardMaterial({ color: '#e6b87a', metalness: .7, roughness: .27 }));
     foil.position.z = .123;
     seal.add(foil);
-    const texture = await new TextureLoader().loadAsync('assets/ash-note.png');
+    const texture = await new TextureLoader().loadAsync('assets/ziron-note.png');
     texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearMipmapLinearFilter;
     texture.magFilter = LinearFilter;
@@ -172,7 +172,7 @@ async function mountSeal() {
     renderer?.dispose();
     stage.classList.remove('ready');
     canvas.hidden = true;
-    console.warn('ASH artwork is using its static fallback.', error.message);
+    console.warn('$ZIRON artwork is using its static fallback.', error.message);
   }
 }
 

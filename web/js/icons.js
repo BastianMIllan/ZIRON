@@ -5,7 +5,7 @@
 
 import {
   createElement, ArrowUpRight, ArrowRight, ArrowDown, ArrowLeft,
-  RotateCcw, Terminal, Pause, Play, Plus, Search,
+  RotateCcw, Terminal, Pause, Play, Plus, Search, X,
 } from 'lucide';
 
 const icons = {
@@ -19,6 +19,7 @@ const icons = {
   play: Play,
   plus: Plus,
   search: Search,
+  x: X,
 };
 
 /** Replace every [data-icon] in `root`. Safe to call again after a render. */

@@ -3,6 +3,8 @@ import { context } from 'esbuild';
 const entries = [
   ['web/js/app.js', 'web/js/app.bundle.js'],
   ['web/js/visuals.js', 'web/js/visuals.bundle.js'],
+  ['web/js/explore.js', 'web/js/explore.bundle.js'],
+  ['web/js/token.js', 'web/js/token.bundle.js'],
 ];
 const contexts = [];
 for (const [entry, outfile] of entries) {

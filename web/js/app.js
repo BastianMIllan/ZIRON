@@ -6,7 +6,7 @@ import { render, renderAnatomy, initAnatomy, initAttacks, initHolder, initPipeli
 const $ = id => document.getElementById(id);
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 try {
-  const saved = localStorage.getItem('ash.theme') ?? localStorage.getItem('wax.theme');
+  const saved = localStorage.getItem('ziron.theme') ?? localStorage.getItem('ash.theme') ?? localStorage.getItem('wax.theme');
   if (['gold', 'phosphor', 'ice', 'amber'].includes(saved)) document.documentElement.dataset.theme = saved;
 } catch {}
 
@@ -17,7 +17,7 @@ async function start() {
     app.busy = true;
     const buttons = [...document.querySelectorAll('[data-action]')];
     buttons.forEach(b => { b.disabled = true; });
-    $('explorer-status').textContent = 'Replaying ASH records...';
+    $('explorer-status').textContent = 'Replaying $ZIRON records...';
     try {
       if (name === 'burn') await simulateBurn(app);
       else if (name === 'claim') await claimNext(app);
@@ -38,7 +38,7 @@ async function start() {
     ghost: $('term-ghost'), drawer: $('drawer'), tab: $('drawer-tab'),
   });
   registerCommands(term, app);
-  term.head('ASH//1');
+  term.head('$ZIRON//1');
   term.print('Public claim ledger and private lineage verifier. Simulated chains; shared protocol modules.', 't-dim');
   initAnatomy(app);
   initAttacks(app);
@@ -61,7 +61,7 @@ async function start() {
   });
 }
 start().catch(e => {
-  $('explorer-status').textContent = 'Unable to initialize ASH: ' + e.message;
+  $('explorer-status').textContent = 'Unable to initialize $ZIRON: ' + e.message;
   console.error(e);
 });
 

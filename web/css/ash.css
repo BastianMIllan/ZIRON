@@ -1,4 +1,17 @@
-/* ASH public/private rail surfaces; retain the existing pixel world. */
+/* $ZIRON public/private rail surfaces; retain the existing pixel world. */
+.seal-glyph { clip-path: none; background: url('../assets/ziron-mark.svg') center / contain; }
+.seal-glyph::after { display: none; }
+.hud-nav a { white-space: nowrap; }
+@media (max-width: 600px) {
+  body:not(.pad-body) .hud-nav a { display: none; }
+  body:not(.pad-body) .hud-nav a:first-child,
+  body:not(.pad-body) .hud-nav a:nth-child(5) { display: flex; }
+}
+.hero .wordmark { font-size: 128px; }
+@media (max-width: 1200px) { .hero .wordmark { font-size: 104px; } }
+@media (max-width: 900px) { .hero .wordmark { font-size: 82px; } }
+@media (max-width: 600px) { .hero .wordmark { font-size: 84px; } }
+@media (max-width: 370px) { .hero .wordmark { font-size: 72px; } }
 .explorer-toolbar, .holder-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
 .explorer-toolbar { padding: 15px 0 0; border-top: 1px solid var(--line); font: 11px var(--mono); }
 .explorer-toolbar > div { display: flex; gap: 10px; }
@@ -31,7 +44,7 @@ button.row-ledger:hover, button.row-ledger:focus-visible { background: #ffffff08
 .rail-label { color: var(--mute-2); font: 10px var(--mono); }
 button.frow { width: 100%; text-align: left; color: var(--text); background: transparent; border: 0; border-bottom: 1px solid var(--line-2); cursor: help; }
 button.frow:hover { background: #ffffff08; }
-.term-out .t-cmd::before { content: 'ash> '; }
+.term-out .t-cmd::before { content: 'ziron> '; }
 .attack-log { overflow-wrap: anywhere; }
 .ops td { overflow-wrap: anywhere; }
 .ops td:nth-child(2) { font-size: 11px; }

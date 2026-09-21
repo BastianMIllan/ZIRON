@@ -1,0 +1,36 @@
+# Render blueprint.
+#
+# One Node web service: it serves web/ and rebuilds web/data/registry.json from
+# public chain data on an interval. Starter rather than Free because a free web
+# service spins down when idle, and the point of an explorer is to be there.
+#
+# ZCASH_RPC is deliberately absent. With no node configured the indexer writes
+# an empty registry and says why, which is the truthful state before anything
+# has launched. Set it in the Render dashboard to start indexing for real; add
+# ZCASH_RPC_KEY too if the endpoint authenticates with a header.
+
+services:
+  - type: web
+    name: ziron-pad
+    runtime: node
+    plan: starter
+    region: oregon
+    branch: main
+    # --include=dev because esbuild is a devDependency and Render builds with
+    # NODE_ENV=production, which would otherwise skip it and fail the build.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node node/server.mjs
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Minutes between registry rebuilds. 0 disables the loop.
+      - key: INDEX_INTERVAL_MIN
+        value: "15"
+      - key: SOLANA_RPC
+        value: https://api.mainnet-beta.solana.com
+      # Milliseconds between Solana calls, to stay under a public endpoint's
+      # rate limit rather than getting throttled into a partial scan.
+      - key: SOLANA_PACE
+        value: "250"

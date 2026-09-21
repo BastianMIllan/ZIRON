@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ASH — private assets on Zcash</title>
+<title>$ZIRON — private assets on Zcash</title>
 <meta name="description" content="A launchpad for private assets. Burn any Solana token, hold it as a shielded note on Zcash. Browse every launch, or register your own mint in one record.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,12 +12,14 @@
 <link rel="stylesheet" href="css/motion.css">
 <link rel="stylesheet" href="css/ash.css">
 <link rel="stylesheet" href="css/pad.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23080909'/%3E%3Cpath d='M8 24V12h4V8h8v4h4v12h-4v-6h-8v6zm4-10h8v-2h-8z' fill='%23ff742b'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="assets/ziron-panorama.png" media="(min-width: 601px)">
+<link rel="preload" as="image" href="assets/ziron-gateway.png" media="(max-width: 600px)">
+<link rel="icon" href="assets/ziron-mark.svg">
 </head>
 <body class="pad-body">
 
 <header class="hud" id="hud">
-  <a class="hud-mark" href="./"><span class="seal-glyph" aria-hidden="true"></span><span>ASH<em> / PAD</em></span></a>
+  <a class="hud-mark" href="./"><span class="seal-glyph" aria-hidden="true"></span><span>$ZIRON<em> / PAD</em></span></a>
   <nav class="hud-nav" aria-label="Main navigation">
     <a href="./" class="active">Explore</a>
     <a href="protocol.html">How it works</a>
@@ -25,31 +27,45 @@
     <a href="protocol.html#spec">Spec</a>
   </nav>
   <div class="hud-stats">
-    <span class="chip chip-sim" id="chip-mode" title="This registry is built from real chains by the ASH indexer. No ASH asset has been deployed yet, so it is empty.">NO DEPLOYMENT</span>
+    <span class="chip chip-sim" id="chip-mode" title="Built from real chains by the $ZIRON indexer.">READING REGISTRY</span>
     <span class="stat"><em>ZEC</em><b id="stat-zec">--</b></span>
-    <span class="stat"><em>SOL</em><b id="stat-sol">--</b></span>
+    <button class="icon-button" id="motion-toggle" aria-label="Pause artwork animation" title="Pause artwork animation" aria-pressed="false"><i data-icon="pause"></i></button>
   </div>
 </header>
 
-<main class="pad">
+<main class="launchpad">
 
   <!-- ── the pitch, kept to two lines ─────────────────────────────── -->
-  <section class="pad-hero">
-    <div>
-      <h1>Burn it on Solana.<br>Hold it where nobody can see.</h1>
-      <p>Every Solana wallet is a public page. ASH is the door out: destroy a token on Solana, hold it as a shielded note on Zcash. Any mint can launch, without asking anyone.</p>
+  <section class="launch-world" id="launch-world" aria-labelledby="launch-title">
+    <picture>
+      <source media="(min-width: 601px)" srcset="assets/ziron-panorama.png">
+      <img class="launch-landscape" src="assets/ziron-gateway.png" alt="" width="1536" height="1024" fetchpriority="high">
+    </picture>
+    <div class="launch-inner">
+      <div class="launch-eyebrow"><i class="signal-square"></i> THE PRIVATE ASSET FRONTIER <span>001 / ZCASH</span></div>
+      <div class="launch-copy">
+      <h1 id="launch-title">$ZIRON</h1>
+      <h2>Public burn.<br>Private future.</h2>
+      <p>Leave the public ledger behind. Turn a Solana burn into a shielded asset on Zcash.</p>
       <div class="pad-hero-cta">
         <button class="btn btn-primary" id="open-create"><i data-icon="plus"></i> Launch a token</button>
         <a class="btn btn-ghost" href="protocol.html">How it works <i data-icon="arrow-up-right"></i></a>
       </div>
+      </div>
+      <div class="launch-coordinate" aria-hidden="true"><span>PUBLIC IN.</span><span>PRIVATE OUT.</span><b>IRONWOOD / V1</b></div>
+      <div class="launch-route"><span><i class="route-dot sol-dot"></i> SOLANA</span><i data-icon="arrow-right"></i><span>ONE BURN. ONE CLAIM.</span><i data-icon="arrow-right"></i><span><i class="route-dot"></i> ZCASH</span></div>
     </div>
+  </section>
+  <div class="pad-metrics">
     <dl class="pad-stats">
       <div><dt>assets launched</dt><dd id="stat-assets">--</dd></div>
       <div><dt>burns claimed</dt><dd id="stat-claims">--</dd></div>
       <div><dt>destroyed on Solana</dt><dd id="stat-burned">--</dd></div>
       <div><dt>issued on Zcash</dt><dd id="stat-issued">--</dd></div>
     </dl>
-  </section>
+  </div>
+  <section class="registry-section" aria-labelledby="registry-title">
+  <header class="registry-heading"><div><span class="section-kicker">THE PUBLIC RAIL</span><h2 id="registry-title">Asset registry<span class="live-dot"></span></h2></div><span class="registry-label">PUBLIC ISSUANCE / PRIVATE OWNERSHIP</span></header>
 
   <!-- ── the explorer ─────────────────────────────────────────────── -->
   <section class="pad-toolbar" id="pad-toolbar">
@@ -57,10 +73,10 @@
       <i data-icon="search" aria-hidden="true"></i>
       <input id="pad-search" type="search" placeholder="Search ticker, name, asset_id or Solana mint" spellcheck="false" autocomplete="off" aria-label="Search assets">
     </label>
-    <div class="seg" id="pad-sort" role="tablist" aria-label="Sort">
-      <button type="button" data-sort="issued" aria-selected="true">Issued</button>
-      <button type="button" data-sort="claims" aria-selected="false">Claims</button>
-      <button type="button" data-sort="new" aria-selected="false">Newest</button>
+    <div class="seg" id="pad-sort" role="group" aria-label="Sort assets">
+      <button type="button" data-sort="issued" aria-pressed="true">Issued</button>
+      <button type="button" data-sort="claims" aria-pressed="false">Claims</button>
+      <button type="button" data-sort="new" aria-pressed="false">Newest</button>
     </div>
     <button class="btn btn-primary pad-create" id="open-create-2"><i data-icon="plus"></i> Create</button>
   </section>
@@ -74,31 +90,33 @@
     Issuance is public and exact — anyone can compute it from two public chains. Holder balances are not
     shown anywhere because they are not observable; that is the product, not an omission.
   </p>
+  </section>
 </main>
+<footer class="pad-footer"><a href="./">$ZIRON<span> / PRIVATE BY CONSTRUCTION</span></a><a href="protocol.html#spec">Read the protocol <i data-icon="arrow-up-right"></i></a></footer>
 
 <!-- ── create ───────────────────────────────────────────────────── -->
 <div class="modal" id="create-modal" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="create-title">
     <header class="modal-head">
       <h2 id="create-title">Launch a token</h2>
-      <button class="icon-button" id="close-create" aria-label="Close">&times;</button>
+      <button class="icon-button" id="close-create" aria-label="Close" title="Close"><i data-icon="x"></i></button>
     </header>
     <form class="launch-form" id="launch-form">
       <label>Solana mint
         <input id="launch-mint" spellcheck="false" autocomplete="off" placeholder="base58 address, or 32 bytes of hex">
       </label>
       <div class="launch-row">
-        <label>Ticker<input id="launch-symbol" maxlength="8" spellcheck="false" autocomplete="off" placeholder="ASH"></label>
+        <label>Ticker<input id="launch-symbol" maxlength="8" spellcheck="false" autocomplete="off" placeholder="ZIRON"></label>
         <label>Rate<input id="launch-rate" value="1:1" spellcheck="false" autocomplete="off"></label>
         <label>Decimals<input id="launch-decimals" type="number" value="6" min="0" max="18"></label>
       </div>
       <div class="launch-actions">
         <button class="btn btn-primary" type="submit"><i data-icon="terminal"></i> Build genesis record</button>
       </div>
-      <p class="launch-status" id="launch-status">The rate is asset units per burned base unit, and it is fixed forever at genesis.</p>
+      <p class="launch-status" id="launch-status" role="status">The rate is asset units per burned base unit, and it is fixed forever at genesis. This builds a record locally; nothing is broadcast.</p>
       <pre class="launch-record" id="launch-record"></pre>
       <p class="privacy-note">
-        Your <code>asset_id</code> is <code>H(ASH1/asset, genesis_txid)</code>, so it is only known once the
+        Your <code>asset_id</code> is <code>the tagged hash of its genesis transaction</code>, so it is only known once the
         transaction is mined. Registration is permissionless, which means somebody else can register the same
         mint as a separate asset — the earliest one holds the canonical slot, so register before you announce.
       </p>

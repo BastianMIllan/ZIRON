@@ -2,7 +2,8 @@
 // ASH — reference tool.
 //
 //   ash launch --mint <M> ...     build the GENESIS record that registers an asset
-//   ash assets                    every asset registered in the demo ledger
+//   ash assets                    every asset in the registry built from real chains
+//   ash assets --simulated        the same view over an invented ledger, labelled
 //   ash demo                      run the protocol end to end and show it
 //   ash rules                     the rule table, with the reason for each
 //   ash bytes                     one of every record, as bytes
@@ -59,13 +60,18 @@ if (cmd === 'bytes') {
   for (const [name, b] of samples) {
     console.log(`  ${gold(name.padEnd(11))} ${String(b.length).padStart(3)} B   ${dim(hex(b))}`);
   }
+  // A plan entry names a beneficiary, not a commitment: the memo is fixed
+  // before the note is built, and cmx is not known until then.
+  const planOf = (n) => Array.from({ length: n }, () => ({ bene: new Uint8Array(32), amount: 1n }));
+  const rootCarrier = encodeCarrier({ assetId: new Uint8Array(8), amount: 1n, plan: planOf(1) });
   const memo = encodeCarrier({
     assetId: new Uint8Array(8), amount: 1n,
     prev: { txid: new Uint8Array(32), fvk: new Uint8Array(96) },
-    plan: Array.from({ length: MAX_OUTPUTS }, () => ({ cmx: new Uint8Array(32), amount: 1n })),
+    plan: planOf(MAX_OUTPUTS),
   });
   console.log(gold('\n  private rail — inside a 512-byte encrypted memo\n'));
-  console.log(`  ${gold('CARRIER'.padEnd(11))} ${String(24 + 40).padStart(3)} B   ${dim('freshly minted, one output')}`);
+  // Measured, not asserted, so these figures cannot drift from the encoder.
+  console.log(`  ${gold('CARRIER'.padEnd(11))} ${String(rootCarrier.length).padStart(3)} B   ${dim('freshly minted, one output')}`);
   console.log(`  ${gold(''.padEnd(11))} ${String(memo.length).padStart(3)} B   ${dim(`transferred, ${MAX_OUTPUTS} outputs (the maximum that fits ${MEMO_BYTES} bytes)`)}`);
   console.log();
   process.exit(0);
@@ -123,6 +129,50 @@ if (cmd === 'launch') {
 }
 
 if (cmd === 'assets') {
+  const simulated = args.includes('--simulated');
+
+  // By default this reads the registry the indexer built from real chains. A
+  // fabricated ledger printed under the heading "registered assets" is exactly
+  // the lie this project exists not to tell, so inventing one now takes an
+  // explicit flag and prints a banner saying so.
+  if (!simulated) {
+    const { readFile } = await import('node:fs/promises');
+    const path = new URL('../../web/data/registry.json', import.meta.url);
+    let reg;
+    try {
+      reg = JSON.parse(await readFile(path, 'utf8'));
+    } catch (e) {
+      console.log(red(`
+  No registry to read (${e.code ?? e.message}).`));
+      console.log(dim('  Build one with `npm run index -- --zcash <rpc url>`,'));
+      console.log(dim('  or see the protocol on a simulated ledger with `ash assets --simulated`.\n'));
+      process.exit(1);
+    }
+    const list = reg.assets ?? [];
+    const scan = reg.scanned;
+    const where = scan ? `blocks ${scan.from?.toLocaleString('en-US')}–${scan.to?.toLocaleString('en-US')}` : 'an unknown range';
+    console.log(gold('\n  ASH//1 — registered assets\n'));
+    console.log(dim(`  source: ${reg.network ?? 'chain'} · ${where} · indexed ${reg.generatedAt ?? 'unknown'}`));
+    if (!list.length) {
+      console.log(`
+  ${dim('No ASH record was found in the range indexed. Records outside it are not counted.')}`);
+      if (reg.reason) console.log(dim('  ' + reg.reason));
+      console.log();
+      process.exit(0);
+    }
+    console.log(dim('  asset_id          symbol  rate          claims        total issued  mint'));
+    for (const a of list) {
+      const mark = a.contested ? (a.canonical ? green('  canonical') : red('  contested')) : '';
+      console.log(
+        `  ${gold(a.assetId)}  ${String(a.symbol ?? '-').padEnd(6)}  ` +
+        `${(a.rateNum + ':' + a.rateDen).padEnd(12)} ${String(a.claims).padStart(6)}  ` +
+        `${units(BigInt(a.issued), a.decimals).padStart(18)}  ${dim(short(a.mint, 8, 6))}${mark}`,
+      );
+    }
+    console.log();
+    process.exit(0);
+  }
+
   const c = new SimChain();
   const w = c.wallet('holder');
 
@@ -136,8 +186,11 @@ if (cmd === 'assets') {
   }
 
   const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
+  console.log(red(`
+  SIMULATED — these assets are invented to show the shape of the output.
+  Nothing below is on any chain.`));
   console.log(gold(`
-  ASH//1 — registered assets
+  ASH//1 — simulated ledger
 `));
   console.log(dim('  asset_id          symbol  rate          claims        total issued  mint'));
   for (const a of assetList(ledger)) {

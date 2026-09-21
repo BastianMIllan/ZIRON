@@ -51,7 +51,7 @@ are handed over.
 
 ## how it works
 
-**Genesis.** One 48-byte record binds the asset to your Solana mint and fixes the
+**Genesis.** One 49-byte record (up to 57 with a ticker) binds the asset to your Solana mint and fixes the
 issuance rate forever.
 
 **Mint.** Burn your token on Solana. Then publish one Zcash transaction carrying

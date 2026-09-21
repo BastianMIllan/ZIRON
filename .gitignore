@@ -1,2 +1,13 @@
 node_modules/
 .DS_Store
+
+dist/
+
+# Rust build output. ash/crypto/.gitignore covers this too; repeated here so a
+# 470 MB directory can never reach a commit because a nested file went missing.
+ash/crypto/target/
+
+# Secrets stay in the environment, never in the tree.
+.env
+.env.*
+!.env.example

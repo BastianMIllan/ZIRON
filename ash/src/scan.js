@@ -9,16 +9,19 @@
 // in encrypted memos; an indexer is not supposed to see them, and this one has
 // no key with which to try.
 
-import { decode, OP, MAX_OP_RETURN_DATA } from './envelope.js';
+import { decode, isAsh, OP, MAX_OP_RETURN_DATA } from './envelope.js';
 import { rebuild } from './indexer.js';
 import { unhex, hex } from './util.js';
 
 /** Minimal JSON-RPC client for a Zcash node (zcashd or Zebra). */
 export class ZcashRpc {
-  constructor(url, { fetchImpl = globalThis.fetch, auth = null, minIntervalMs = 0 } = {}) {
+  constructor(url, { fetchImpl = globalThis.fetch, auth = null, headers = null, minIntervalMs = 0 } = {}) {
     this.url = url;
     this.fetch = fetchImpl;
     this.auth = auth;
+    // Extra headers, for gateways that authenticate with one (Tatum wants an
+    // x-api-key). Basic auth is what a self-hosted zcashd or Zebra expects.
+    this.headers = headers;
     this.minIntervalMs = minIntervalMs;
     this.id = 0;
     this._chain = Promise.resolve();
@@ -45,6 +48,7 @@ export class ZcashRpc {
         this.calls++;
         const headers = { 'content-type': 'application/json' };
         if (this.auth) headers.authorization = 'Basic ' + btoa(this.auth);
+        if (this.headers) Object.assign(headers, this.headers);
         const res = await this.fetch(this.url, {
           method: 'POST', headers,
           body: JSON.stringify({ jsonrpc: '1.0', id: ++this.id, method, params }),
@@ -99,24 +103,29 @@ export function recordsInBlock(block) {
     const tx = txs[index];
     if (typeof tx === 'string') continue;       // verbosity too low to be useful
     const vout = tx.vout ?? [];
-    let payload = null;
+    // Consider every data output, but only the ones carrying our magic. A
+    // transaction may legitimately hold another protocol's OP_RETURN before
+    // ours; taking the first data output regardless would drop a real record
+    // and file a stranger's data as an ASH rule violation.
+    const ours = [];
     for (const o of vout) {
-      const script = o?.scriptPubKey?.hex;
-      const data = dataPayload(script);
-      if (!data) continue;
-      // One data output per ASH transaction. If a transaction carries two, the
-      // first wins and the rest are ignored — a record must never be ambiguous.
-      if (!payload) payload = data;
+      const data = dataPayload(o?.scriptPubKey?.hex);
+      if (data && isAsh(data)) ours.push(data);
     }
-    if (!payload) continue;
+    if (!ours.length) continue;
+    // One record per transaction. If a transaction carries two, the first wins
+    // and the rest are ignored — a record must never be ambiguous.
+    const payload = ours[0];
     const env = decode(payload);
-    if (!env.ok && env.rule === 'R1') continue; // not ASH at all; not an error
     out.push({
       txid: tx.txid,
       height: block.height,
       index,
       confirmations: block.confirmations ?? 0,
       opReturn: payload,
+      // >1 means the transaction carried more than one ASH record; only the
+      // first is in force.
+      ashOutputs: ours.length,
       // commitments of this transaction's shielded outputs, for R7
       outputCmx: shieldedCommitments(tx),
     });

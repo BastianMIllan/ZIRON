@@ -45,6 +45,7 @@ export async function loadRegistry({ path = PATH, fetchImpl = globalThis.fetch }
     source: raw.source ?? null,
     tip: raw.tip ?? null,
     scanned: raw.scanned ?? null,
+    solanaScan: raw.solanaScan ?? null,
     root: raw.root ?? null,
     assets,
     claims: (raw.claims ?? []).map((c) => ({
@@ -80,5 +81,10 @@ export function provenance(registry) {
   const when = registry.generatedAt ? new Date(registry.generatedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'unknown time';
   const range = s ? `blocks ${s.from.toLocaleString('en-US')}–${s.to.toLocaleString('en-US')}` : 'an unknown range';
   const missed = s?.blocksFailed ? `, ${s.blocksFailed} unreadable` : '';
-  return `${registry.network ?? 'chain'} · ${range}${missed} · indexed ${when}`;
+  const line = `${registry.network ?? 'chain'} · ${range}${missed} · indexed ${when}`;
+
+  // The indexer knows when its own answer is incomplete. Keeping that to
+  // itself would make a partial scan look like a complete one.
+  const caveats = [s?.warning, registry.solanaScan?.warning].filter(Boolean);
+  return caveats.length ? `${line} — ${caveats.join('; ')}` : line;
 }
