@@ -59,6 +59,15 @@ function rememberBurn(entry) {
     // on screen still carries everything, which is why it does not auto-dismiss.
   }
 }
+/** Update a burn we already remembered, in place. */
+function keepBurn(entry) {
+  try {
+    localStorage.setItem(PENDING, JSON.stringify(
+      pendingBurns().map((b) => (b.signature === entry.signature ? entry : b)),
+    ));
+  } catch { /* the card on screen still carries everything */ }
+}
+
 export function forgetBurn(signature) {
   try {
     localStorage.setItem(PENDING, JSON.stringify(pendingBurns().filter((b) => b.signature !== signature)));
@@ -175,10 +184,7 @@ export function mountBurn(host, asset) {
         if (!res.ok) throw new Error(out.error ?? `the relay answered ${res.status}`);
 
         entry.claimTxid = out.txid;
-        try {
-          const all = pendingBurns().map((b) => (b.signature === entry.signature ? entry : b));
-          localStorage.setItem('ziron.pending', JSON.stringify(all));
-        } catch { /* storage blocked; the link is on screen */ }
+        keepBurn(entry);
 
         pstatus.className = 'burn-status ok';
         pstatus.textContent = out.already ? 'Already on Zcash.' : 'Published.';
@@ -189,6 +195,40 @@ export function mountBurn(host, asset) {
         pstatus.textContent = e.message;
       }
     });
+
+    // A burn the cluster has not settled yet cannot be claimed: the relay
+    // re-reads the burn from Solana and would refuse a signature it cannot
+    // see. So the button waits visibly instead of failing with something the
+    // reader would have to interpret.
+    if (entry.claimTxid) {
+      /* already published; nothing to wait for */
+    } else if (entry.confirmed === false) {
+      publish.disabled = true;
+      pstatus.textContent = 'Waiting for Solana to finalise the burn…';
+      confirm(entry.signature, { commitment: 'finalized', timeoutMs: 180_000 })
+        .then(() => {
+          entry.confirmed = true;
+          keepBurn(entry);
+          publish.disabled = false;
+          pstatus.className = 'burn-status ok';
+          pstatus.textContent = 'Finalised on Solana. Publish your claim when you are ready.';
+        })
+        .catch((e) => {
+          if (/failed on chain/i.test(e.message)) {
+            // Nothing was burned. Leaving the card up would block this panel
+            // for good behind a claim that can never be honoured.
+            forgetBurn(entry.signature);
+            refresh();
+            return;
+          }
+          // We could not read the confirmation. The burn is still on Solana,
+          // and publishing verifies it there anyway, so do not stand in the way.
+          publish.disabled = false;
+          pstatus.className = 'burn-status';
+          pstatus.textContent = 'Could not read the confirmation from here. '
+            + 'The burn is on Solana — publishing checks it again.';
+        });
+    }
 
     const copy = el('button', 'btn btn-ghost', 'Copy record');
     copy.type = 'button';
@@ -331,9 +371,14 @@ export function mountBurn(host, asset) {
           signature = await sendTx(toBase64(result));
         }
 
-        say('', 'Waiting for the network to finalise it…');
-        await confirm(signature, { commitment: 'finalized' });
-
+        // Write the claim down now, before waiting for anything.
+        //
+        // burn_ref is the hash of the signature, so the claim is fully
+        // determined the moment the signature exists — and the tokens are gone
+        // the moment the transaction lands, whether or not we manage to watch
+        // it land. Confirming first meant a slow cluster or one dropped poll
+        // destroyed somebody's tokens and threw away the only record of what
+        // they were owed. Remember, show, then confirm.
         const ref = hex(await computeBurnRef(signature));
         // The claim record that credits this address. Built here so the card
         // can show it even if the relay is unreachable.
@@ -347,6 +392,7 @@ export function mountBurn(host, asset) {
         const entry = {
           assetId: asset.assetId, signature, burnRef: ref, address, record,
           amount: String(base), decimals, at: new Date().toISOString(),
+          confirmed: false,
         };
         rememberBurn(entry);
         paint(unclaimed(entry));

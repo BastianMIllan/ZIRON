@@ -140,6 +140,13 @@ async function main() {
       if (/^[0-9a-f]{64}$/i.test(t) && !rows.some((r) => r.txid === t)) rows.push({ txid: t.toLowerCase(), kind: null });
     }
     if (rows.length) console.log(`  published    ${rows.length} record${rows.length === 1 ? '' : 's'} from this deployment`);
+
+    // Everything here is shown on the pad as confirming until it is counted,
+    // so this loop is also what decides when to stop showing it. A record the
+    // node has never heard of, half an hour after we thought we broadcast it,
+    // is not slow — it is gone, and leaving it up is how the pad promises an
+    // asset that does not exist.
+    const gone = [];
     for (const row of rows) {
       try {
         const tx = await rpc.call('getrawtransaction', [row.txid, 1]);
@@ -150,8 +157,21 @@ async function main() {
         for (const r of found) { r.txid = row.txid; known.push(r); }
         console.log(`  ${gold('record')} ${row.txid.slice(0, 12)}… at ${height.toLocaleString('en-US')} (${tx.confirmations} conf)`);
       } catch (e) {
-        console.log(red(`    ${row.txid.slice(0, 12)}…: ${e.message}`));
+        // Only the node's own "I have never seen this" counts. A timeout or a
+        // rate limit says nothing about the chain, and must never delete a
+        // record of something we published.
+        const unknown = /No such mempool or (main chain|blockchain) transaction|No information available about transaction/i.test(e.message);
+        const age = Date.now() - Date.parse(row.at ?? '');
+        if (unknown && Number.isFinite(age) && age > 30 * 60_000) {
+          gone.push(row.txid);
+          console.log(red(`    ${row.txid.slice(0, 12)}… is not on the chain; dropping it`));
+        } else {
+          console.log(red(`    ${row.txid.slice(0, 12)}…: ${e.message}`));
+        }
       }
+    }
+    if (gone.length) {
+      await writeJson('published.json', rows.filter((r) => !gone.includes(r.txid)));
     }
   } catch { /* nothing published from here */ }
 

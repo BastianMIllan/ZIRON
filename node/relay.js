@@ -138,10 +138,25 @@ export class ClaimRelay {
 
   /** Re-read the coin from the chain, so value and script come from consensus. */
   async coin(seed) {
-    const held = this.store.utxo ?? await this.store.load(seed);
+    let held = this.store.utxo ?? await this.store.load(seed);
     if (!held) throw new RelayError('the relay has no funding output configured', 503);
 
-    const tx = await this.zcash.transaction(held.txid);
+    let tx = await this.zcash.transaction(held.txid).catch(() => null);
+
+    // The stored coin can point at a transaction that never landed: a node that
+    // reports keeping a submission it dropped leaves the pointer one spend
+    // ahead of reality. Fall back to the configured seed rather than refusing
+    // to work until somebody notices.
+    if (!tx && seed) {
+      const [seedTxid, seedVout] = String(seed).split(':');
+      if (seedTxid && seedTxid !== held.txid) {
+        console.log(`[relay] stored coin ${held.txid.slice(0, 12)}… is not on chain; falling back to the seed`);
+        held = { txid: seedTxid.toLowerCase(), vout: Number(seedVout) };
+        tx = await this.zcash.transaction(held.txid).catch(() => null);
+        if (tx) await this.store.save({ ...held, value: null, scriptPubKey: null });
+      }
+    }
+
     const out = tx?.vout?.[held.vout];
     if (!out) throw new RelayError(`the relay's funding output ${held.txid}:${held.vout} is gone`, 503);
 

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { ClaimRelay, RelayError } from './relay.js';
+import { withPending } from './pending.js';
 import { dataPath, dataDir } from './data.js';
 
 const ROOT = fileURLToPath(new URL('../web/', import.meta.url));
@@ -212,6 +213,46 @@ function reindex() {
       done();
     });
   });
+}
+
+/**
+ * The registry, plus whatever this deployment has registered since the last
+ * indexing pass.
+ *
+ * Served rather than read off disk, because the file on disk is ten
+ * confirmations behind by design and a launch that happened four minutes ago
+ * belongs on the page now. The overlay is marked confirming and disappears of
+ * its own accord once the indexed record replaces it.
+ */
+async function registryRoute(req, send) {
+  const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+
+  let registry;
+  try {
+    registry = JSON.parse(await readFile(join(ROOT, 'data', 'registry.json'), 'utf8'));
+  } catch (e) {
+    return send(503, headers, JSON.stringify({ error: 'the registry has not been built yet' }));
+  }
+
+  try {
+    registry = await withPending(registry, dataPath('published.json'));
+  } catch (e) {
+    // A broken overlay must not take the registry down with it: the indexed
+    // assets are still true, and serving them late is better than not at all.
+    console.error('[registry] ' + (e && e.message));
+  }
+
+  // This route bypasses the static handler, so it does its own compressing.
+  // The registry is the largest thing the pad fetches and it is fetched on
+  // every page.
+  let body = Buffer.from(JSON.stringify(registry));
+  if (String(req.headers['accept-encoding'] ?? '').includes('gzip') && body.length > 1024) {
+    body = gzipSync(body);
+    headers['content-encoding'] = 'gzip';
+    headers.vary = 'accept-encoding';
+  }
+  headers['content-length'] = String(body.length);
+  return send(200, headers, body);
 }
 
 /**
@@ -546,6 +587,10 @@ const server = createServer(async (req, res) => {
       });
       return send(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, body);
     }
+
+    // The one file the pad reads. Handled here rather than as a static file so
+    // the confirming overlay reaches every page at once.
+    if (url.pathname === '/data/registry.json') return registryRoute(req, send);
 
     const found = await resolve(url.pathname);
     if (!found) {
