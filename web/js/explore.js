@@ -252,6 +252,8 @@ function wireTabs() {
 
 const STEP_COPY = {
   metadata: 'Uploading the image and metadata…',
+  confirming: 'Waiting for Solana to confirm the launch…',
+  registering: 'Registering it on Zcash…',
   building: 'Asking pump.fun to build the transaction…',
   'mint-signature': 'Signing as the new mint…',
   wallet: 'Approve it in your wallet.',
@@ -366,7 +368,7 @@ function wirePump() {
       const hex = [...spec.record].map((b) => b.toString(16).padStart(2, '0')).join('');
 
       out.hidden = false;
-      out.append(node('h3', '', 'Launched. One step left.'));
+      out.append(node('h3', '', 'Launched.'));
 
       const rows = node('dl', 'launch-out');
       const row = (k, v, href) => {
@@ -384,19 +386,16 @@ function wirePump() {
       row('on pump.fun', 'open the coin', 'https://pump.fun/coin/' + res.mint);
       out.append(rows);
 
-      out.append(node('p', '', 'One step left: register it on Zcash, so it has an asset_id and a page people can burn into.'));
-
       const reg = node('div', 'burn-actions');
-      const regBtn = node('button', 'btn btn-primary', 'Register on Zcash');
-      regBtn.type = 'button';
       const regStatus = node('p', 'launch-status');
-      reg.append(regBtn);
       out.append(reg, regStatus);
 
-      regBtn.addEventListener('click', async () => {
-        regBtn.disabled = true;
+      // Registering happens by itself. Nobody should have to press a second
+      // button to finish the thing they just paid for; the button only comes
+      // back if this fails, so a failure is still recoverable.
+      const doRegister = async () => {
         regStatus.className = 'launch-status';
-        regStatus.textContent = 'Publishing the GENESIS record on Zcash…';
+        regStatus.textContent = 'Registering it on Zcash…';
         try {
           const r = await fetch('/api/register', {
             method: 'POST',
@@ -408,19 +407,24 @@ function wirePump() {
 
           regStatus.className = 'launch-status ok';
           regStatus.textContent = done.already
-            ? 'Already registered.'
-            : 'Registered. Your asset_id is the tagged hash of this transaction, so it exists once it is mined.';
+            ? 'Already registered on Zcash.'
+            : 'Registered on Zcash. Your asset_id is the tagged hash of this transaction, so it exists once it is mined — a few minutes.';
           const a = node('a', 'btn btn-primary', 'View the registration on Zcash');
           a.href = done.explorer;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           reg.replaceChildren(a);
         } catch (e) {
-          regBtn.disabled = false;
           regStatus.className = 'launch-status err';
           regStatus.textContent = e.message;
+          const retry = node('button', 'btn btn-primary', 'Register on Zcash');
+          retry.type = 'button';
+          retry.addEventListener('click', () => { retry.disabled = true; doRegister(); });
+          reg.replaceChildren(retry);
         }
-      });
+      };
+
+      doRegister();
 
       out.append(node('p', 'privacy-note',
         `The ${spec.record.length}-byte record, if you would rather publish it yourself: ${hex}`));

@@ -166,5 +166,17 @@ export async function launchToken({ file, name, symbol, description, twitter, te
     signature = await sendTx(toBase64(result));
   }
 
+  // Wait for the network to actually have it before anyone asks Solana about
+  // this mint. Registering is the next step and it fails on a mint that is not
+  // visible yet, which is a confusing way to end a launch that worked.
+  onStep('confirming');
+  try {
+    const { confirm } = await import('./rpc.js');
+    await confirm(signature, { commitment: 'confirmed', timeoutMs: 60_000 });
+  } catch {
+    // The launch is broadcast either way; the registration step retries on its
+    // own. A confirmation we could not read is not a failed launch.
+  }
+
   return { signature, mint: mint.address, metadataUri, decimals: PUMP_DECIMALS };
 }
