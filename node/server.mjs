@@ -19,8 +19,9 @@ import { ClaimRelay, RelayError } from './relay.js';
 import { withPending } from './pending.js';
 import { ImageCache } from './token-image.js';
 import { assetId as assetIdOf } from '../ash/src/hash.js';
-import { hex } from '../ash/src/util.js';
-import { dataPath, dataDir } from './data.js';
+import { decode, OP } from '../ash/src/envelope.js';
+import { hex, b58 } from '../ash/src/util.js';
+import { dataPath, dataDir, readJson } from './data.js';
 
 const ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 const INDEXER = fileURLToPath(new URL('./index-chain.mjs', import.meta.url));
@@ -202,12 +203,18 @@ function reindex() {
     child.on('close', (code) => {
       indexing = false;
       const secs = ((Date.now() - started) / 1000).toFixed(1);
+      // A pass that returned immediately did not index anything: it stood
+      // aside because the relay was publishing. Waiting a full interval after
+      // that leaves the pad on stale figures for no reason, so try again
+      // shortly instead.
+      const yielded = code === 0 && Date.now() - started < 5_000;
       lastIndex = {
         at: new Date().toISOString(),
         ok: code === 0,
-        reason: code === 0 ? `completed in ${secs}s` : `indexer exited ${code}`,
+        reason: yielded ? 'stood aside for the relay' : (code === 0 ? `completed in ${secs}s` : `indexer exited ${code}`),
       };
       console.log(`[index] ${lastIndex.reason}`);
+      if (yielded && INTERVAL_MIN > 0) setTimeout(() => { reindex(); }, 90_000).unref();
       done();
     });
     child.on('error', (e) => {
@@ -746,11 +753,37 @@ async function seedAssetLog() {
       } catch { /* no registry there */ }
     }
 
-    if (!genesis.length && !counted.length) return;
+    // And every GENESIS the indexer has ever parsed off the chain. This is the
+    // widest source of all and the one that needs no successful pass today:
+    // records.json is cumulative, so a coin indexed once is in it forever, and
+    // the record itself carries the ticker, the mint and the rate.
+    const parsed = [];
+    try {
+      for (const r of (await readJson('records.json', [])) ?? []) {
+        if (!r?.txid || !r?.opReturn) continue;
+        const bytes = Uint8Array.from(Array.isArray(r.opReturn) ? r.opReturn : Object.values(r.opReturn));
+        const env = decode(bytes);
+        if (!env.ok || env.op !== OP.GENESIS) continue;
+        parsed.push({
+          assetId: hex(await assetIdOf(r.txid)),
+          txid: r.txid,
+          mint: b58(env.mint),
+          symbol: env.symbol || null,
+          decimals: env.decimals,
+          rateNum: env.rateNum,
+          rateDen: env.rateDen,
+          sealed: (env.flags & 1) === 1,
+        });
+      }
+    } catch (e) {
+      console.error('[assets] records: ' + (e && e.message));
+    }
+
+    if (!genesis.length && !counted.length && !parsed.length) return;
 
     const have = new Set((await RELAY.assets.all()).map((a) => a.assetId));
     let added = 0;
-    for (const row of [...genesis, ...counted]) {
+    for (const row of [...parsed, ...counted, ...genesis]) {
       const id = row.assetId ?? hex(await assetIdOf(row.txid));
       if (have.has(id)) continue;
       have.add(id);
