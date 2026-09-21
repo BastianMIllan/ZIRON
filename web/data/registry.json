@@ -1,49 +1,18 @@
 {
-  "generatedAt": "2026-09-21T02:44:34.274Z",
-  "network": "main",
-  "source": {
-    "zcash": "https://zcash-mainnet.gateway.tatum.io/",
-    "solana": "https://solana-rpc.publicnode.com/"
-  },
-  "tip": 3490674,
-  "scanned": {
-    "from": 3490664,
-    "to": 3490664,
-    "blocksRead": 1,
-    "blocksFailed": 0,
-    "recordsFound": 0,
-    "errors": []
-  },
-  "solanaScan": {
-    "mints": 1,
-    "fetched": 3,
-    "burns": 0,
-    "failed": 0,
-    "errors": [],
-    "byMint": {
-      "8ed89a4f5cb1b15a714bf48326be8bf792c14e5459dde8ae33d4d19ad06dde0c": {
-        "burns": 0,
-        "failed": 0
-      }
-    }
-  },
+  "generatedAt": "2026-09-21T03:27:06.670Z",
+  "network": null,
+  "source": null,
+  "tip": null,
+  "scanned": null,
   "assets": [],
   "claims": [],
-  "refused": [
-    {
-      "rule": "R13",
-      "detail": "8 of 10 confirmations",
-      "txid": "170e33d21233299c2ecc561a4eeaa3c213df2c40f730d642ad33b40b9008da6c",
-      "height": 3490667,
-      "name": "GENESIS"
-    }
-  ],
+  "refused": [],
   "totals": {
     "assets": 0,
     "claims": 0,
     "burned": "0",
     "issued": "0"
   },
-  "root": "154855ab990a49fa21d169745da7ca77d8584931c3beb0fce5bec53836432e96",
-  "empty": true
+  "empty": true,
+  "reason": "Placeholder. The server rebuilds this from the chains at boot; if you are reading this in the browser, that rebuild has not finished yet."
 }
