@@ -467,14 +467,17 @@ const server = createServer(async (req, res) => {
   }
 });
 
-// Rebuild before the first request so we never serve a registry built on
-// somebody else's machine as if it were this deployment's view of the chain.
-await reindex();
-
 server.listen(PORT, HOST, () => {
   console.log(`ASH pad listening on ${HOST}:${PORT}`);
   console.log(`  zcash rpc    ${process.env.ZCASH_RPC ? 'configured' : 'not configured — registry will be empty'}`);
   console.log(`  reindex      ${INTERVAL_MIN > 0 ? `every ${INTERVAL_MIN} min` : 'disabled'}`);
+  console.log(`  relay        ${RELAY ? RELAY.address : 'not configured'}`);
+
+  // Index AFTER the port is open, never before. A paced scan of a real chain
+  // takes minutes — at 12s per block it is longer than any platform's health
+  // check will wait — and a server that will not answer is worse than one
+  // serving a registry that is a few minutes behind.
+  reindex().catch((e) => console.log('[index] first run failed: ' + e.message));
 });
 
 if (INTERVAL_MIN > 0) {
