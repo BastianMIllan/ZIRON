@@ -31,8 +31,44 @@ const H = 1080;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A one-pixel PNG, so the form's own file validation runs for real. */
-const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+/**
+ * The coin's artwork, drawn in the page.
+ *
+ * A placeholder pixel scaled up to fill the preview is a red block, and a red
+ * block is the first thing anyone watching looks at. Drawing a real 512px mark
+ * costs nothing, keeps the capture self-contained with no asset to ship
+ * alongside it, and is deterministic because nothing here is random.
+ */
+const MARK = `
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0b0608'; g.fillRect(0, 0, 512, 512);
+
+  const glow = g.createRadialGradient(256, 250, 20, 256, 250, 300);
+  glow.addColorStop(0, '#ffd08a');
+  glow.addColorStop(0.35, '#ff742b');
+  glow.addColorStop(1, '#3a0d05');
+  g.fillStyle = glow; g.fillRect(0, 0, 512, 512);
+
+  // A blocky Z, drawn as cells so it reads as the pad's pixel mark rather
+  // than as a font that happens to be installed on the capture machine.
+  const cell = 46, ox = 118, oy = 122;
+  const rows = [
+    [1,1,1,1,1,1],
+    [0,0,0,0,1,0],
+    [0,0,0,1,0,0],
+    [0,0,1,0,0,0],
+    [0,1,0,0,0,0],
+    [1,1,1,1,1,1],
+  ];
+  rows.forEach((row, y) => row.forEach((on, x) => {
+    if (!on) return;
+    g.fillStyle = (x + y) % 3 === 0 ? '#2a0f06' : '#140705';
+    g.fillRect(ox + x * cell, oy + y * cell, cell - 3, cell - 3);
+  }));
+  return new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
+`;
 
 /** Beats, in milliseconds. The only numbers in this file worth tuning. */
 const HOLD = {
@@ -149,14 +185,14 @@ async function run() {
 
   // The image, put in the way the form expects rather than through a file
   // dialog, which a headless run has no way to answer.
-  await page.evaluate((b64) => {
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  await page.evaluate(async (src) => {
+    const blob = await new Function(src)();
     const dt = new DataTransfer();
-    dt.items.add(new File([bytes], 'ironwood.png', { type: 'image/png' }));
+    dt.items.add(new File([blob], 'ironwood.png', { type: 'image/png' }));
     const input = document.getElementById('pump-image');
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  }, PNG_B64);
+  }, MARK);
   await sleep(HOLD.betweenFields);
   await mark(page, 'image', '.launch-drop');
 

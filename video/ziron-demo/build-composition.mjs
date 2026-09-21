@@ -37,13 +37,24 @@ const boxOf = (name) => {
  * image's own edges, because a camera move that reveals the background is a
  * camera move that has gone wrong.
  */
-function frame(box, { zoom = null, pad = 90, max = 2.3 } = {}) {
+function frame(box, { zoom = null, pad = 90, max = 2.3, focusW = null, focusH = null } = {}) {
   if (!box) return { s: 1, x: 0, y: 0 };
 
-  const s = Math.min(
-    max,
-    Math.max(1, zoom ?? Math.min(FRAME / (box.w + pad * 2), FRAME / (box.h + pad * 2))),
-  );
+  // Frame the part that carries the meaning, not the element's whole box.
+  //
+  // The coin page is a desktop layout in a square, so its panels run almost
+  // the full width and fitting one whole means not zooming at all. The text
+  // inside them starts at the left, so a narrower window anchored there holds
+  // the words and drops the empty right-hand side.
+  if (focusW && focusW < box.w) box = { ...box, w: focusW };
+  if (focusH && focusH < box.h) box = { ...box, h: focusH };
+
+  // The zoom that still fits the whole box, with breathing room. A requested
+  // zoom is an intent, not a licence to crop: the token page's panels run
+  // nearly the full width, and asking for 1.5 on a 994px box pushes its own
+  // text off the frame. Intent is honoured up to the point it would cut.
+  const fit = Math.min(FRAME / (box.w + pad * 2), FRAME / (box.h + pad * 2));
+  const s = Math.min(max, Math.max(1, Math.min(zoom ?? fit, Math.max(fit, 1))));
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
 
@@ -88,8 +99,8 @@ const SHOTS = [
   {
     key: 'submit',
     from: at('submit') - 0.2, to: at('launched') + 1.2,
-    a: frame(boxOf('submit'), { zoom: 1.6 }),
-    b: frame(boxOf('launched'), { zoom: 2.0 }),
+    a: frame(boxOf('submit'), { zoom: 1.7, focusW: 520, pad: 40 }),
+    b: frame(boxOf('launched'), { zoom: 2.0, focusW: 460, pad: 40 }),
     note: 'approve, broadcast, live',
   },
   {
@@ -102,29 +113,29 @@ const SHOTS = [
   {
     key: 'coin',
     from: at('coin-page') - 0.4, to: at('burn-panel'),
-    a: frame(boxOf('coin-page'), { zoom: 1.25 }),
-    b: { s: 1.05, x: 0, y: 0 },
+    a: frame(boxOf('coin-page'), { zoom: 1.35, focusW: 640, pad: 40 }),
+    b: { s: 1.04, x: 0, y: 0 },
     note: 'the coin has a page',
   },
   {
     key: 'burn',
     from: at('burn-panel'), to: at('burned') - 1.2,
-    a: frame(boxOf('burn-panel'), { zoom: 1.2 }),
-    b: frame(boxOf('burn-submit'), { zoom: 1.7 }),
+    a: frame(boxOf('burn-panel'), { zoom: 1.15, pad: 26 }),
+    b: frame(boxOf('burn-submit'), { zoom: 1.75, focusW: 560, pad: 40 }),
     note: 'naming the Zcash address that may claim it',
   },
   {
     key: 'burned',
     from: at('burned') - 1.2, to: at('claim-record') + 0.6,
-    a: frame(boxOf('burned'), { zoom: 1.9 }),
-    b: frame(boxOf('claim-record'), { zoom: 1.5 }),
+    a: frame(boxOf('burned'), { zoom: 2.0, focusW: 430, pad: 34 }),
+    b: frame(boxOf('claim-record'), { zoom: 1.45, focusW: 700, pad: 34 }),
     note: 'burned, and the claim record it produced',
   },
   {
     key: 'claim',
     from: at('claim-record') + 0.6, to: at('end') + 0.4,
-    a: frame(boxOf('publish-ready'), { zoom: 1.6 }),
-    b: frame(boxOf('claimed'), { zoom: 1.45 }),
+    a: frame(boxOf('publish-ready'), { zoom: 1.7, focusW: 520, pad: 36 }),
+    b: frame(boxOf('claimed'), { zoom: 1.5, focusW: 620, pad: 36 }),
     note: 'published to Zcash',
   },
 ];
