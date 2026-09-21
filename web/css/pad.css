@@ -366,17 +366,26 @@
 .launch-tabs button { flex: 1; }
 .launch-form[hidden] { display: none; }
 
-.launch-art { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: start; }
 .launch-drop {
-  position: relative; display: grid; place-items: center; aspect-ratio: 1;
+  position: relative; display: grid; place-items: center;
+  width: 100%; min-height: 148px; overflow: hidden; cursor: pointer;
   border: 1px dashed var(--line); border-radius: var(--radius);
-  background: rgba(255, 255, 255, .02); cursor: pointer; overflow: hidden;
-  text-align: center; padding: 8px;
+  background: rgba(255, 255, 255, .02); text-align: center; padding: 18px;
+  transition: border-color .16s, background .16s;
 }
-.launch-drop:hover { border-color: var(--gold); }
-.launch-drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.launch-drop span { font: 400 10.5px/1.5 var(--mono); color: var(--mute-2); }
-.launch-art-fields { display: flex; flex-direction: column; gap: 10px; }
+.launch-drop:hover, .launch-drop.is-over { border-color: var(--gold); background: rgba(255, 116, 43, .05); }
+.launch-drop:focus-within { border-color: var(--gold); outline: 2px solid var(--gold); outline-offset: 2px; }
+.launch-drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0b0b0d; }
+.launch-drop-inner { display: flex; flex-direction: column; gap: 6px; }
+.launch-drop-inner b { font: 600 14px/1.3 var(--sans); color: var(--text); }
+.launch-drop-inner em {
+  font-style: normal; font: 400 11px/1.6 var(--mono); color: var(--mute-2);
+}
+.launch-filename {
+  margin: 8px 0 0 !important; font: 400 11px/1.5 var(--mono); color: var(--gold);
+}
+.launch-filename[hidden] { display: none; }
+.launch-art-fields { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 
 .launch-form textarea {
   width: 100%; resize: vertical; background: rgba(0, 0, 0, .35);
@@ -412,8 +421,7 @@
 .launch-out a { color: var(--gold); }
 
 @media (max-width: 560px) {
-  .launch-art { grid-template-columns: minmax(0, 1fr); }
-  .launch-drop { max-width: 140px; }
+  .launch-drop { min-height: 120px; }
   .launch-out { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .launch-out dd { margin-bottom: 8px; }
 }

@@ -118,7 +118,10 @@ const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data:",
+  // blob: is for the launch form's image preview. A blob URL can only be
+  // minted by this page from a file the visitor chose, so it opens no path to
+  // anything external — but without it the preview is a broken-image icon.
+  "img-src 'self' data: blob:",
   "connect-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",

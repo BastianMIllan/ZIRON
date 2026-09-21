@@ -111,16 +111,19 @@
 
     <!-- ── create on pump.fun ──────────────────────────────────── -->
     <form class="launch-form" id="pump-form">
-      <div class="launch-art">
-        <label class="launch-drop" for="pump-image">
-          <img id="pump-preview" alt="" hidden>
-          <span id="pump-drop-text">Choose an image</span>
-          <input id="pump-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
-        </label>
-        <div class="launch-art-fields">
-          <label>Name<input id="pump-name" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Ziron Cat" required></label>
-          <label>Ticker<input id="pump-symbol" maxlength="8" spellcheck="false" autocomplete="off" placeholder="ZCAT" required></label>
-        </div>
+      <label class="launch-drop" for="pump-image" id="pump-drop">
+        <img id="pump-preview" alt="" hidden>
+        <span class="launch-drop-inner" id="pump-drop-text">
+          <b>Add the coin&rsquo;s image</b>
+          <em>Click, or drop a file here &middot; PNG, JPG, GIF or WEBP &middot; up to 5&nbsp;MB</em>
+        </span>
+        <input id="pump-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+      </label>
+      <p class="launch-filename" id="pump-filename" hidden></p>
+
+      <div class="launch-art-fields">
+        <label>Name<input id="pump-name" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Ziron Cat" required></label>
+        <label>Ticker<input id="pump-symbol" maxlength="8" spellcheck="false" autocomplete="off" placeholder="ZCAT" required></label>
       </div>
 
       <label>Description<textarea id="pump-description" rows="2" maxlength="280" placeholder="What is it?"></textarea></label>

@@ -265,12 +265,59 @@ function wirePump() {
   const file = $('pump-image');
   const preview = $('pump-preview');
   const dropText = $('pump-drop-text');
-  file.addEventListener('change', () => {
-    const f = file.files?.[0];
-    if (!f) return;
-    preview.src = URL.createObjectURL(f);
+  const dropZone = $('pump-drop');
+  const filename = $('pump-filename');
+
+  const MAX_IMAGE = 5 * 1024 * 1024;
+  const OK_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  let previewUrl = null;
+
+  /** Show the chosen image, or say why it was refused. */
+  function showFile(f) {
+    const status = $('pump-status');
+    if (!f) return false;
+    if (!OK_TYPES.includes(f.type)) {
+      status.className = 'launch-status err';
+      status.textContent = `${f.type || 'That file'} is not an image pump.fun accepts. Use PNG, JPG, GIF or WEBP.`;
+      return false;
+    }
+    if (f.size > MAX_IMAGE) {
+      status.className = 'launch-status err';
+      status.textContent = `That image is ${(f.size / 1048576).toFixed(1)} MB. Keep it under 5 MB.`;
+      return false;
+    }
+
+    // Revoke the previous one; object URLs are held until the page goes away.
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(f);
+    preview.src = previewUrl;
     preview.hidden = false;
     dropText.hidden = true;
+    filename.hidden = false;
+    filename.textContent = `${f.name} · ${(f.size / 1024).toFixed(0)} KB`;
+    status.className = 'launch-status';
+    status.textContent = 'Your wallet signs this and pays the rent, about 0.0055 SOL. Nothing here holds a key.';
+    return true;
+  }
+
+  file.addEventListener('change', () => showFile(file.files?.[0]));
+
+  // Dropping a file is what people try first.
+  for (const ev of ['dragenter', 'dragover']) {
+    dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.add('is-over'); });
+  }
+  for (const ev of ['dragleave', 'drop']) {
+    dropZone.addEventListener(ev, () => dropZone.classList.remove('is-over'));
+  }
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer?.files?.[0];
+    if (f && showFile(f)) {
+      // Put it in the input too, so submit reads one source of truth.
+      const dt = new DataTransfer();
+      dt.items.add(f);
+      file.files = dt.files;
+    }
   });
 
   form.addEventListener('submit', async (e) => {
