@@ -1,10 +1,10 @@
 // ASH pad — one asset.
 //
-// Everything shown is derived from the shared indexer: issuance is the sum of
-// accepted claims times the genesis rate, and the burn list comes from the
-// Solana side. Holder balances are absent by construction, not by omission.
+// Reads the registry built from real chains. Issuance is the sum of accepted
+// claims times the genesis rate. Holder balances are absent because they are
+// not observable — nobody, including this page, can compute them.
 
-import { createDemo, assetDetail } from './model.js';
+import { loadRegistry, assetFrom, provenance } from './registry.js';
 import { tokenArt, tokenAccent } from './art.js';
 import { units, short } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
@@ -16,8 +16,8 @@ const node = (tag, cls, text) => {
   if (text !== undefined) n.textContent = text;
   return n;
 };
-const compact = v => {
-  const n = Number(v) / 1e6;
+const compact = (v, decimals = 6) => {
+  const n = Number(v) / 10 ** decimals;
   if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
   if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
   if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k';
@@ -25,19 +25,21 @@ const compact = v => {
 };
 
 try {
-  const model = await createDemo();
+  const registry = await loadRegistry();
   const wanted = new URLSearchParams(location.search).get('id');
-  const detail = wanted ? assetDetail(model, wanted) : null;
+  const d = wanted ? assetFrom(registry, wanted) : null;
 
-  if (!detail) {
-    $('token-status').textContent = wanted
-      ? `No asset registered under ${wanted}.`
-      : 'No asset requested.';
+  if (!d) {
+    $('token-status').textContent = !wanted
+      ? 'No asset requested.'
+      : registry.empty
+        ? 'Nothing has launched yet, so there is no asset under that identifier.'
+        : `No asset registered under ${wanted}.`;
   } else {
-    show(model, detail);
+    show(registry, d);
   }
 
-  function show(model, d) {
+  function show(registry, d) {
     const sym = d.symbol || '—';
     document.title = `${sym} — ASH`;
     $('token-status').hidden = true;
@@ -45,27 +47,24 @@ try {
     document.documentElement.style.setProperty('--tone', tokenAccent(d.assetId));
 
     $('tk-art').src = tokenArt(d.assetId, 320);
-    $('tk-name').textContent = d.name || sym;
-    $('tk-sym').textContent = '$' + sym;
+    $('tk-name').textContent = sym;
+    $('tk-sym').textContent = d.mintB58 ? short(d.mintB58, 8, 6) : '';
     $('tk-id').textContent = d.assetId;
     $('tk-mint').textContent = d.mintB58;
     $('tk-genesis').textContent = short(d.genesisTxid, 16, 12);
 
     const tags = $('tk-tags');
-    if (d.isPrimary) tags.append(node('i', 'tag tag-primary', 'this project'));
     if (d.contested) tags.append(node('i', 'tag ' + (d.canonical ? 'tag-ok' : 'tag-warn'), d.canonical ? 'canonical' : 'contested'));
     if (d.sealed) tags.append(node('i', 'tag', 'sealed'));
 
-    $('tk-issued').textContent = units(d.supply.issued, d.decimals);
+    $('tk-issued').textContent = units(d.issued, d.decimals);
     $('tk-issued-sym').textContent = sym;
-    $('tk-burned').textContent = units(d.supply.burned, d.decimals);
-    $('tk-claims').textContent = String(d.supply.claims);
-    $('tk-open').textContent = String(d.unclaimedBurns);
+    $('tk-burned').textContent = units(d.burned, d.decimals);
+    $('tk-claims').textContent = String(d.claims);
+    $('tk-open').textContent = '—';
     $('tk-rate').textContent = d.rateNum + ':' + d.rateDen;
     $('tk-sealed').textContent = d.sealed ? 'sealed' : 'open';
-    $('tk-rate-inline').textContent = d.rateNum === d.rateDen
-      ? 'the same amount'
-      : `${d.rateNum}:${d.rateDen}`;
+    $('tk-rate-inline').textContent = d.rateNum === d.rateDen ? 'the same amount' : `${d.rateNum}:${d.rateDen}`;
 
     if (d.contested) {
       const w = $('tk-warn');
@@ -78,36 +77,37 @@ try {
         : 'An earlier registration for this mint holds the canonical slot. This is still a valid asset with its own supply, but check the asset_id you were given against the one the project published before accepting anything issued under it.'));
     }
 
-    // claims
     const rows = $('tk-claim-rows');
-    $('tk-claim-count').textContent = d.claims.length + ' accepted';
-    if (!d.claims.length) {
+    $('tk-claim-count').textContent = d.claimList.length + ' accepted';
+    if (!d.claimList.length) {
       rows.append(node('p', 'privacy-note', 'No burns have been claimed under this asset yet.'));
     }
-    for (const c of d.claims.slice(0, 24)) {
+    for (const c of d.claimList.slice(0, 24)) {
       const r = node('div', 'tk-row');
       r.append(
         node('span', 'dim', c.height.toLocaleString('en-US')),
         node('code', 'sig', short(c.burnRef, 12, 8)),
-        node('span', 'amt', compact(c.entitled)),
+        node('span', 'amt', compact(c.entitled, d.decimals)),
       );
       rows.append(r);
     }
 
-    // burns of this mint
-    const burns = [...model.chain.burns.values()]
-      .filter(b => b.mint === d.mint && b.ok && b.finalized)
-      .reverse();
+    // Burns are listed from the claims that cite them. An indexer that has not
+    // scanned Solana for this mint cannot list burns nobody has claimed, and
+    // saying so is better than showing a list that looks complete.
     const bRows = $('tk-burn-rows');
-    $('tk-burn-count').textContent = `${burns.length} finalized · ${d.unclaimedBurns} unclaimed`;
-    if (!burns.length) bRows.append(node('p', 'privacy-note', 'No burns of this mint yet.'));
-    for (const b of burns.slice(0, 24)) {
-      const claimed = model.state.claims.has(b.burnRef);
+    const cited = d.claimList.filter(c => c.signature);
+    $('tk-burn-count').textContent = `${cited.length} cited by claims`;
+    if (!cited.length) {
+      bRows.append(node('p', 'privacy-note',
+        'No claimed burns yet. Burns that nobody has claimed are not listed here — the registry only records the ones a CLAIM cites.'));
+    }
+    for (const c of cited.slice(0, 24)) {
       const r = node('div', 'tk-row');
       r.append(
-        node('span', 'dim', String(b.slot)),
-        node('code', 'sig', short(b.signature, 12, 8)),
-        node('span', 'pill ' + (claimed ? 'pill-sealed' : 'pill-pending'), claimed ? 'claimed' : 'open'),
+        node('span', 'dim', String(c.slot ?? '—')),
+        node('code', 'sig', short(c.signature, 12, 8)),
+        node('span', 'pill pill-sealed', 'claimed'),
       );
       bRows.append(r);
     }
@@ -123,7 +123,10 @@ try {
       });
     }
 
-    $('stat-zec').textContent = model.chain.height.toLocaleString('en-US');
+    $('stat-zec').textContent = registry.tip ? registry.tip.toLocaleString('en-US') : '—';
+    const prov = node('p', 'privacy-note tk-note', provenance(registry));
+    $('token-view').append(prov);
+    paintIcons();
   }
 } catch (e) {
   $('token-status').textContent = 'Unable to load this asset: ' + e.message;

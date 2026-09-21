@@ -173,3 +173,14 @@
   .pad-create { margin-left: 0; width: 100%; justify-content: center; }
   .tk-ids div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+
+/* ── nothing launched yet ──────────────────────────────────────── */
+
+.pad-none {
+  grid-column: 1 / -1; text-align: left; max-width: 62ch;
+  padding: clamp(28px, 6vh, 64px) 0;
+}
+.pad-none h2 { margin: 0 0 14px; font: 600 clamp(22px, 3vw, 30px)/1.2 var(--sans); color: var(--text); }
+.pad-none p { margin: 0 0 14px; font: 400 14px/1.75 var(--sans); color: var(--mute); }
+.pad-none .pad-hero-cta { margin-top: 20px; }
+.pad-toolbar[hidden] { display: none; }

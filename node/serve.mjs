@@ -1,5 +1,4 @@
-// Static file server for the terminal. Zero dependencies on purpose: the site
-// has no build step, so serving it should not need one either.
+// Static server. node/dev.mjs builds and watches the browser bundles first.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -37,4 +36,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('404');
   }
-}).listen(PORT, () => console.log(`wax terminal on http://localhost:${PORT}`));
+}).listen(PORT, () => console.log(`ASH explorer on http://localhost:${PORT}`));
