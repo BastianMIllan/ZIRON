@@ -19,6 +19,7 @@ import { hex, unhex, unb58 } from '../ash/src/util.js';
 import { SolanaRpc, getBurn, readBurnMemo } from '../ash/src/solana.js';
 import { TransparentKey, buildClaimTx, verifyTx, branchIdFromHex } from '../ash/src/zsign.js';
 import { ZcashNode } from './zcash.js';
+import { AssetLog } from './ledger.js';
 import { holdRelayLock } from './data.js';
 
 /**
@@ -114,16 +115,20 @@ export class UtxoStore {
 }
 
 export class ClaimRelay {
-  constructor({ key, zcash, solana, store, published = null }) {
+  constructor({ key, zcash, solana, store, published = null, assets = null }) {
     this.key = key;
     this.zcash = zcash;
     this.solana = solana;
     this.store = store;
     this.published = published;
+    // The durable list of launches. Separate from `published` on purpose:
+    // that one is the indexer's shortcut and may be pruned or rebuilt, this
+    // one is what guarantees a coin stays on the page.
+    this.assets = assets;
     this.busy = false;
   }
 
-  static fromEnv(env = process.env, { storePath, publishedPath }) {
+  static fromEnv(env = process.env, { storePath, publishedPath, assetsPath }) {
     if (!env.ZCASH_RELAY_WIF) return null;
     return new ClaimRelay({
       key: TransparentKey.fromWIF(env.ZCASH_RELAY_WIF),
@@ -131,6 +136,7 @@ export class ClaimRelay {
       solana: new SolanaRpc(env.SOLANA_RPC ?? 'https://solana-rpc.publicnode.com', { minIntervalMs: 250 }),
       store: new UtxoStore(storePath),
       published: new PublishedLog(publishedPath),
+      assets: assetsPath ? new AssetLog(assetsPath) : null,
     });
   }
 
@@ -281,9 +287,21 @@ export class ClaimRelay {
       }
 
       if (already) {
+        const knownId = already.assetId ?? hex(await assetIdOf(already.txid));
+        // Backfill: assets registered before the durable list existed are
+        // still launches, and a second request is the chance to record one.
+        try {
+          await this.assets?.add({
+            assetId: knownId, txid: already.txid, mint: String(mint).trim(),
+            symbol: already.symbol ?? null, decimals: already.decimals ?? null,
+            mintDecimals: already.mintDecimals ?? null,
+            rateNum: already.rateNum ?? 1, rateDen: already.rateDen ?? 1,
+          });
+        } catch { /* the registration still stands */ }
+
         return {
           ok: true, already: true, txid: already.txid,
-          assetId: already.assetId ?? hex(await assetIdOf(already.txid)),
+          assetId: knownId,
           mint: String(mint).trim(), symbol: already.symbol ?? null,
           decimals: already.decimals ?? null, mintDecimals: already.mintDecimals ?? null,
           rateNum: already.rateNum ?? 1, rateDen: already.rateDen ?? 1,
@@ -319,6 +337,20 @@ export class ClaimRelay {
       // block that confirms it. The pad shows the asset immediately on the
       // strength of that, clearly marked as unconfirmed.
       const id = hex(await assetIdOf(out.txid));
+
+      // Write it into the durable list before returning. From here on the coin
+      // is on the pad whatever happens to the indexer, the node or the next
+      // deploy, because nothing removes a row from that file.
+      try {
+        await this.assets?.add({
+          assetId: id, txid: out.txid, mint: String(mint).trim(), symbol: sym,
+          decimals: dec, mintDecimals: onChainDecimals ?? null, rateNum, rateDen,
+          sealed: Boolean(sealed),
+        });
+      } catch (e) {
+        console.error('[relay] could not record the launch: ' + (e && e.message));
+      }
+
       return {
         ...out,
         assetId: id,

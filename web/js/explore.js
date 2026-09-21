@@ -5,7 +5,7 @@
 // registered this page is empty, and says so.
 
 import { loadRegistry, provenance } from './registry.js';
-import { tokenArt, tokenAccent } from './art.js';
+import { tokenArt, tokenAccent, paintTokenArt } from './art.js';
 import { buildGenesis } from './model-lite.js';
 import { units } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
@@ -89,7 +89,7 @@ function card(a) {
 
   const art = node('div', 'tcard-art');
   const img = node('img');
-  img.src = tokenArt(a.assetId, 240);
+  paintTokenArt(img, a, 240);
   img.alt = '';
   img.loading = 'lazy';
   img.width = 240; img.height = 240;

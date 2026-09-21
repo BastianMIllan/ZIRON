@@ -60,3 +60,26 @@ export function tokenArt(assetId, size = 320) {
 export function tokenAccent(assetId) {
   return PALETTES[bytesOf(assetId)[0] % PALETTES.length][0];
 }
+
+/**
+ * Show the coin's real artwork, falling back to the generated mark.
+ *
+ * The generated mark goes in first so a card is never blank and never jumps:
+ * it is correct-looking from the first frame, and the photograph replaces it
+ * if and when the server has one. A coin whose launcher uploaded nothing, or
+ * whose image host is down, simply keeps the mark.
+ *
+ * The image comes from our own origin. The server does the fetching, so the
+ * page needs no img-src entry for any of the gateways involved.
+ */
+export function paintTokenArt(img, asset, size = 320) {
+  img.src = tokenArt(asset.assetId, size);
+  if (!asset.mintB58) return img;
+
+  const real = new Image();
+  real.decoding = 'async';
+  real.addEventListener('load', () => { img.src = real.src; }, { once: true });
+  real.addEventListener('error', () => { /* the mark stays */ }, { once: true });
+  real.src = `/api/token-image?mint=${encodeURIComponent(asset.mintB58)}`;
+  return img;
+}

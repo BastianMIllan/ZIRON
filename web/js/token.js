@@ -5,7 +5,7 @@
 // not observable — nobody, including this page, can compute them.
 
 import { loadRegistry, assetFrom, provenance } from './registry.js';
-import { tokenArt, tokenAccent } from './art.js';
+import { tokenArt, tokenAccent, paintTokenArt } from './art.js';
 import { units, short } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
 import { mountConnect } from './connect-ui.js';
@@ -100,7 +100,7 @@ try {
     }
     document.documentElement.style.setProperty('--tone', tokenAccent(d.assetId));
 
-    $('tk-art').src = tokenArt(d.assetId, 320);
+    paintTokenArt($('tk-art'), d, 320);
     $('tk-name').textContent = sym;
     $('tk-sym').textContent = d.mintB58 ? short(d.mintB58, 8, 6) : '';
     $('tk-id').textContent = d.assetId;

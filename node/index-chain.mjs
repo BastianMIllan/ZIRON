@@ -141,12 +141,6 @@ async function main() {
     }
     if (rows.length) console.log(`  published    ${rows.length} record${rows.length === 1 ? '' : 's'} from this deployment`);
 
-    // Everything here is shown on the pad as confirming until it is counted,
-    // so this loop is also what decides when to stop showing it. A record the
-    // node has never heard of, half an hour after we thought we broadcast it,
-    // is not slow — it is gone, and leaving it up is how the pad promises an
-    // asset that does not exist.
-    const gone = [];
     for (const row of rows) {
       try {
         const tx = await rpc.call('getrawtransaction', [row.txid, 1]);
@@ -157,21 +151,12 @@ async function main() {
         for (const r of found) { r.txid = row.txid; known.push(r); }
         console.log(`  ${gold('record')} ${row.txid.slice(0, 12)}… at ${height.toLocaleString('en-US')} (${tx.confirmations} conf)`);
       } catch (e) {
-        // Only the node's own "I have never seen this" counts. A timeout or a
-        // rate limit says nothing about the chain, and must never delete a
-        // record of something we published.
-        const unknown = /No such mempool or (main chain|blockchain) transaction|No information available about transaction/i.test(e.message);
-        const age = Date.now() - Date.parse(row.at ?? '');
-        if (unknown && Number.isFinite(age) && age > 30 * 60_000) {
-          gone.push(row.txid);
-          console.log(red(`    ${row.txid.slice(0, 12)}… is not on the chain; dropping it`));
-        } else {
-          console.log(red(`    ${row.txid.slice(0, 12)}…: ${e.message}`));
-        }
+        // Say so and move on. This file is never edited here: a record we
+        // cannot read is a node we cannot reach far more often than it is a
+        // transaction that is not there, and from this side the two are
+        // indistinguishable. Deleting on a guess is how a launch disappears.
+        console.log(red(`    ${row.txid.slice(0, 12)}…: ${e.message}`));
       }
-    }
-    if (gone.length) {
-      await writeJson('published.json', rows.filter((r) => !gone.includes(r.txid)));
     }
   } catch { /* nothing published from here */ }
 
@@ -298,7 +283,23 @@ async function main() {
     empty: assets.length === 0,
   };
 
+  // An empty result never overwrites a full one. A pass that found nothing
+  // because the node was unreachable looks exactly like a chain with nothing
+  // on it, and publishing that as the truth empties the pad.
+  if (!assets.length) {
+    const kept = (await readJson('registry.json', null))
+      ?? await readFile(OUT, 'utf8').then(JSON.parse).catch(() => null);
+    if (kept?.assets?.length) {
+      console.log(red(`\n  Found no assets, but the last pass found ${kept.assets.length}.`));
+      console.log(red('  Keeping that registry rather than publishing an empty one.' + '\n'));
+      return;
+    }
+  }
+
+  // Written twice: where the site serves it from, and on the mounted volume,
+  // which is the only copy that survives a deploy.
   await writeFile(OUT, JSON.stringify(registry, null, 2));
+  await writeJson('registry.json', registry);
 
   console.log(`\n  assets       ${assets.length}`);
   console.log(`  claims       ${state.order.length} accepted, ${state.rejected} refused`);

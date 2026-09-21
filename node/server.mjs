@@ -17,6 +17,9 @@ import { spawn } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { ClaimRelay, RelayError } from './relay.js';
 import { withPending } from './pending.js';
+import { ImageCache } from './token-image.js';
+import { assetId as assetIdOf } from '../ash/src/hash.js';
+import { hex } from '../ash/src/util.js';
 import { dataPath, dataDir } from './data.js';
 
 const ROOT = fileURLToPath(new URL('../web/', import.meta.url));
@@ -55,6 +58,7 @@ const RELAY = (() => {
     return ClaimRelay.fromEnv(process.env, {
       storePath: dataPath('relay-utxo.json'),
       publishedPath: dataPath('published.json'),
+      assetsPath: dataPath('assets.json'),
     });
   } catch (e) {
     console.log('[relay] disabled: ' + e.message);
@@ -227,15 +231,35 @@ function reindex() {
 async function registryRoute(req, send) {
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 
-  let registry;
-  try {
-    registry = JSON.parse(await readFile(join(ROOT, 'data', 'registry.json'), 'utf8'));
-  } catch (e) {
-    return send(503, headers, JSON.stringify({ error: 'the registry has not been built yet' }));
-  }
+  // The volume's copy first. The one in web/data ships with the deploy, so
+  // after every update it is the empty file from the repository until an
+  // indexing pass finishes, and that pass can take minutes. Serving it in the
+  // meantime is what made a launched coin disappear.
+  const read = async (path) => {
+    try {
+      const parsed = JSON.parse(await readFile(path, 'utf8'));
+      return parsed?.assets ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const kept = await read(dataPath('registry.json'));
+  const shipped = await read(join(ROOT, 'data', 'registry.json'));
+
+  // Whichever actually has assets wins; between two that do, the newer one.
+  let registry = [kept, shipped].filter(Boolean).sort((a, b) => {
+    if (Boolean(a.assets.length) !== Boolean(b.assets.length)) return a.assets.length ? -1 : 1;
+    return String(b.generatedAt ?? '').localeCompare(String(a.generatedAt ?? ''));
+  })[0];
+
+  if (!registry) registry = { assets: [], claims: [], refused: [], totals: { assets: 0, claims: 0, burned: '0', issued: '0' }, empty: true };
 
   try {
-    registry = await withPending(registry, dataPath('published.json'));
+    registry = await withPending(registry, {
+      assetsPath: dataPath('assets.json'),
+      publishedPath: dataPath('published.json'),
+    });
   } catch (e) {
     // A broken overlay must not take the registry down with it: the indexed
     // assets are still true, and serving them late is better than not at all.
@@ -259,6 +283,68 @@ async function registryRoute(req, send) {
  * Forward one whitelisted JSON-RPC call upstream. Single requests only: a
  * batch is a way to smuggle a disallowed method past a per-request check.
  */
+/** Artwork the pad has already fetched, kept on the volume across deploys. */
+const IMAGES = new ImageCache(dataDir());
+
+/** One Solana JSON-RPC call from the server itself, primary then fallbacks. */
+async function solanaCall(method, params) {
+  const upstreams = [process.env.SOLANA_RPC, ...(process.env.SOLANA_RPC_FALLBACK ?? '').split(','), 'https://api.mainnet-beta.solana.com']
+    .map((u) => (u ?? '').trim())
+    .filter(Boolean);
+
+  let problem = 'no upstream was reachable';
+  for (const upstream of upstreams) {
+    try {
+      const res = await fetch(upstream, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(process.env.SOLANA_RPC_KEY ? { 'x-api-key': process.env.SOLANA_RPC_KEY } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const body = await res.json();
+      if (body.error) { problem = body.error.message ?? 'rpc error'; continue; }
+      return body.result;
+    } catch (e) {
+      problem = e.message;
+    }
+  }
+  throw new Error(problem);
+}
+
+/**
+ * The coin's own artwork, by Solana mint.
+ *
+ * Served from our origin so the page's connect-src and img-src stay closed.
+ * A coin with no usable picture gets a 404 and the card draws its generated
+ * art instead, which is a fallback rather than a failure.
+ */
+async function tokenImageRoute(url, send) {
+  const mint = String(url.searchParams.get('mint') ?? '').trim();
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
+    return send(400, { 'content-type': 'application/json', 'cache-control': 'no-store' }, '{"error":"not a Solana mint"}');
+  }
+
+  let art = null;
+  try {
+    art = await IMAGES.get(mint, { rpcCall: solanaCall });
+  } catch (e) {
+    console.error('[image] ' + (e && e.message));
+  }
+  if (!art) {
+    return send(404, { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' }, '{"error":"no artwork"}');
+  }
+
+  return send(200, {
+    'content-type': art.contentType,
+    // The picture for a mint does not change, so let browsers keep it.
+    'cache-control': 'public, max-age=604800, immutable',
+    'content-length': String(art.body.length),
+  }, art.body);
+}
+
 async function rpcProxy(req, send) {
   const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
 
@@ -551,6 +637,13 @@ const server = createServer(async (req, res) => {
       return pumpCreateProxy(req, send);
     }
 
+    if (url.pathname === '/api/token-image') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return send(405, { 'content-type': 'application/json', allow: 'GET' }, '{"error":"GET only"}');
+      }
+      return tokenImageRoute(url, send);
+    }
+
     if (url.pathname === '/api/zcash/tx') {
       if (req.method !== 'GET') return send(405, { 'content-type': 'application/json', allow: 'GET' }, '{"error":"GET only"}');
       return zcashTxRoute(url, send);
@@ -620,6 +713,35 @@ const server = createServer(async (req, res) => {
   }
 });
 
+/**
+ * Bring forward anything registered before the durable list existed.
+ *
+ * The relay's published-records log already names every GENESIS this
+ * deployment broadcast. Copying those into the durable list once, at boot,
+ * means the coins launched yesterday get the same guarantee as the ones
+ * launched from now on.
+ */
+async function seedAssetLog() {
+  if (!RELAY?.assets) return;
+  try {
+    const rows = await RELAY.published?.all() ?? [];
+    const genesis = rows.filter((r) => r?.kind === 'genesis' && r.txid && r.mint);
+    if (!genesis.length) return;
+
+    const have = new Set((await RELAY.assets.all()).map((a) => a.assetId));
+    let added = 0;
+    for (const row of genesis) {
+      const id = row.assetId ?? hex(await assetIdOf(row.txid));
+      if (have.has(id)) continue;
+      await RELAY.assets.add({ ...row, assetId: id });
+      added++;
+    }
+    if (added) console.log(`[assets] carried ${added} earlier launch${added === 1 ? '' : 'es'} into the durable list`);
+  } catch (e) {
+    console.error('[assets] ' + (e && e.message));
+  }
+}
+
 server.listen(PORT, HOST, () => {
   console.log(`ASH pad listening on ${HOST}:${PORT}`);
   console.log(`  zcash rpc    ${process.env.ZCASH_RPC ? 'configured' : 'not configured — registry will be empty'}`);
@@ -630,6 +752,7 @@ server.listen(PORT, HOST, () => {
   // takes minutes — at 12s per block it is longer than any platform's health
   // check will wait — and a server that will not answer is worse than one
   // serving a registry that is a few minutes behind.
+  seedAssetLog();
   reindex().catch((e) => console.log('[index] first run failed: ' + e.message));
 });
 
