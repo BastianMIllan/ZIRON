@@ -28,8 +28,11 @@ services:
       # Minutes between registry rebuilds. 0 disables the loop.
       - key: INDEX_INTERVAL_MIN
         value: "15"
+      # Reached only by node/server.mjs, never by the browser: the public
+      # mainnet endpoint 403s anything carrying an Origin header. Swap this for
+      # a paid endpoint (Helius, Triton, QuickNode) before real traffic.
       - key: SOLANA_RPC
-        value: https://api.mainnet-beta.solana.com
+        value: https://solana-rpc.publicnode.com
       # Milliseconds between Solana calls, to stay under a public endpoint's
       # rate limit rather than getting throttled into a partial scan.
       - key: SOLANA_PACE
