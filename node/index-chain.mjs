@@ -10,7 +10,8 @@
 // is how a launchpad starts lying.
 
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
-import { readJson, writeJson, dataDir, relayBusy } from './data.js';
+import { readJson, writeJson, dataDir, dataPath, relayBusy } from './data.js';
+import { AssetLog } from './ledger.js';
 import { fileURLToPath } from 'node:url';
 
 import { ZcashRpc, scanRange, buildRegistry, recordsInBlock } from '../ash/src/scan.js';
@@ -294,6 +295,32 @@ async function main() {
       console.log(red('  Keeping that registry rather than publishing an empty one.' + '\n'));
       return;
     }
+  }
+
+  // Every counted asset goes into the durable list as well.
+  //
+  // The relay writes the ones it registers, but that only covers launches that
+  // went through this deployment, and it only covers them if that file has
+  // never been disturbed. This is the other end of the same guarantee: an
+  // asset the pad has ever counted is an asset the pad will always show, and
+  // it picks up registrations made by anyone, which is the point of a
+  // permissionless registry.
+  try {
+    const durable = new AssetLog(dataPath('assets.json'));
+    const have = new Set((await durable.all()).map((a) => a.assetId));
+    let added = 0;
+    for (const a of assets) {
+      if (have.has(a.assetId)) continue;
+      await durable.add({
+        assetId: a.assetId, txid: a.genesisTxid, mint: a.mintB58, symbol: a.symbol,
+        decimals: a.decimals, mintDecimals: a.mintDecimals,
+        rateNum: a.rateNum, rateDen: a.rateDen, sealed: a.sealed,
+      });
+      added++;
+    }
+    if (added) console.log(`  durable      ${added} asset${added === 1 ? '' : 's'} added to the permanent list`);
+  } catch (e) {
+    console.log(red('  could not update the durable asset list: ' + e.message));
   }
 
   // Written twice: where the site serves it from, and on the mounted volume,

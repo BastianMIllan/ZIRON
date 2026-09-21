@@ -726,13 +726,34 @@ async function seedAssetLog() {
   try {
     const rows = await RELAY.published?.all() ?? [];
     const genesis = rows.filter((r) => r?.kind === 'genesis' && r.txid && r.mint);
-    if (!genesis.length) return;
+
+    // And every asset the last indexing pass counted. That is the wider net:
+    // the relay's notes only cover launches this deployment made, and only if
+    // that file has never been disturbed, whereas anything the pad has ever
+    // shown is in a registry somewhere.
+    const counted = [];
+    for (const path of [dataPath('registry.json'), join(ROOT, 'data', 'registry.json')]) {
+      try {
+        const registry = JSON.parse(await readFile(path, 'utf8'));
+        for (const a of registry?.assets ?? []) {
+          if (!a?.assetId || !a?.genesisTxid || !a?.mintB58) continue;
+          counted.push({
+            assetId: a.assetId, txid: a.genesisTxid, mint: a.mintB58, symbol: a.symbol,
+            decimals: a.decimals, mintDecimals: a.mintDecimals,
+            rateNum: a.rateNum, rateDen: a.rateDen, sealed: a.sealed,
+          });
+        }
+      } catch { /* no registry there */ }
+    }
+
+    if (!genesis.length && !counted.length) return;
 
     const have = new Set((await RELAY.assets.all()).map((a) => a.assetId));
     let added = 0;
-    for (const row of genesis) {
+    for (const row of [...genesis, ...counted]) {
       const id = row.assetId ?? hex(await assetIdOf(row.txid));
       if (have.has(id)) continue;
+      have.add(id);
       await RELAY.assets.add({ ...row, assetId: id });
       added++;
     }
