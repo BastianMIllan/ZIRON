@@ -450,6 +450,31 @@ The high-level path is far simpler and ~2 s is perfectly usable, so a first
 wallet should take it. The low-level path is the optimisation, available later
 without changing anything the protocol sees.
 
+### Assembly, executed
+
+`crypto/tests/transaction.rs` builds the whole thing: an Ironwood bundle holding
+the carrier, a transparent `OP_RETURN` holding the 62-byte CLAIM, proven, signed
+and serialised.
+
+    v6 transaction    9,239 bytes
+    ironwood actions  2
+    data outputs      1, carrying 62 bytes, zero-valued
+    per transfer      ~2.3 s, usually 1 attempt
+
+**A carrier cannot pay its own fee.** It is dust, so the note holding it also
+carries the ZEC for the fee, and the remainder must come back as change. An ASH
+transfer is therefore three outputs, not one: the successor carrier, the change,
+and the `OP_RETURN`. A wallet needs a small ZEC balance to move carriers, the
+same way any chain needs gas — and the builder is asked what change it wants
+rather than hardcoding a fee ZIP 317 may revise.
+
+Two further guards found in the crates, both welcome:
+
+* `add_ironwood_spend` rejects any note that is not `NoteVersion::V3`, with a
+  dedicated error. The version trap is guarded at this level too.
+* `TransactionData::from_parts_v6` keeps `ironwood_bundle` and `orchard_bundle`
+  as separate fields and documents that swapping them is invalid.
+
 Remaining before broadcast: a node to send to.
 
 ## 12. Threat model
