@@ -14,7 +14,7 @@
     "rebuild": "node node/ash-rebuild.mjs",
     "rules": "node ash/bin/ash.mjs rules",
     "hexdump": "node ash/bin/ash.mjs bytes",
-    "test": "node --test ash/test/crypto.test.mjs ash/test/integration.test.mjs ash/test/launchpad.test.mjs ash/test/lifecycle.test.mjs ash/test/protocol.test.mjs ash/test/zsign.test.mjs node/pending.test.mjs test/frontend.test.mjs",
+    "test": "node --test ash/test/crypto.test.mjs ash/test/integration.test.mjs ash/test/launchpad.test.mjs ash/test/lifecycle.test.mjs ash/test/protocol.test.mjs ash/test/pump.test.mjs ash/test/zsign.test.mjs node/pending.test.mjs node/quotes.test.mjs test/frontend.test.mjs",
     "legacy:rebuild": "node node/wax.js rebuild",
     "build:explore": "esbuild web/js/explore.js --bundle --minify --format=esm --outfile=web/js/explore.bundle.js",
     "build:token": "esbuild web/js/token.js --bundle --minify --format=esm --outfile=web/js/token.bundle.js",

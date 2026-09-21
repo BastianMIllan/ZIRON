@@ -18,6 +18,7 @@ import { gzipSync } from 'node:zlib';
 import { ClaimRelay, RelayError } from './relay.js';
 import { withPending } from './pending.js';
 import { ImageCache } from './token-image.js';
+import { QuoteAssets } from './quotes.js';
 import { assetId as assetIdOf } from '../ash/src/hash.js';
 import { decode, OP } from '../ash/src/envelope.js';
 import { hex, b58 } from '../ash/src/util.js';
@@ -290,6 +291,29 @@ async function registryRoute(req, send) {
  * Forward one whitelisted JSON-RPC call upstream. Single requests only: a
  * batch is a way to smuggle a disallowed method past a per-request check.
  */
+/**
+ * The quote assets a coin may be paired with, read off the pump.fun program.
+ *
+ * Served from here rather than from the page, because the page would otherwise
+ * need a Solana RPC of its own and the list takes three rounds of calls to
+ * assemble. Cached, so a busy minute is not 169 lookups per visitor.
+ */
+const QUOTES = new QuoteAssets((method, params) => solanaCall(method, params));
+
+async function quotesRoute(send) {
+  const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' };
+  try {
+    const assets = await QUOTES.all();
+    return send(200, headers, JSON.stringify({ assets }));
+  } catch (e) {
+    console.error('[quotes] ' + (e && e.message));
+    // No list means no custom pairs offered. The SOL launch still works, and
+    // a picker with nothing in it is better than a picker full of guesses.
+    return send(503, { ...headers, 'cache-control': 'no-store' },
+      JSON.stringify({ error: 'the pair list could not be read just now', assets: [] }));
+  }
+}
+
 /** Artwork the pad has already fetched, kept on the volume across deploys. */
 const IMAGES = new ImageCache(dataDir());
 
@@ -642,6 +666,13 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/api/pump/create') {
       if (req.method !== 'POST') return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
       return pumpCreateProxy(req, send);
+    }
+
+    if (url.pathname === '/api/pump/quotes') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return send(405, { 'content-type': 'application/json', allow: 'GET' }, '{"error":"GET only"}');
+      }
+      return quotesRoute(send);
     }
 
     if (url.pathname === '/api/token-image') {

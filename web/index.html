@@ -134,7 +134,10 @@
         <label>Website<input id="pump-website" spellcheck="false" autocomplete="off" placeholder="optional"></label>
       </div>
 
-      <label class="launch-buy">First buy, in SOL
+      <div class="launch-pair" id="pump-pair-host"></div>
+      <p class="burn-hint" id="pump-pair-note" hidden></p>
+
+      <label class="launch-buy" id="pump-buy-label">First buy, in SOL
         <input id="pump-buy" type="number" min="0" step="0.01" value="0" inputmode="decimal">
         <em>Optional. You buy your own coin in the same transaction, before anyone else can.</em>
       </label>

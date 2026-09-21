@@ -12,7 +12,9 @@
 
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { b58 } from '../../ash/src/util.js';
+import { createV2 } from '../../ash/src/pump.js';
 import { signAndSend, state } from './wallet.js';
+import { WSOL } from './pairs.js';
 
 /** pump.fun mints are six-decimal. Anything else desynchronises the rate. */
 export const PUMP_DECIMALS = 6;
@@ -130,13 +132,56 @@ export async function buildCreate({ payer, mintAddress, name, symbol, metadataUr
 }
 
 /**
+ * Build a custom-pair create ourselves.
+ *
+ * PumpPortal cannot do this. Its create action has no way to name a quote
+ * asset, and — the part that matters — it does not refuse one: pass it a quote
+ * mint and it returns an ordinary SOL transaction. A launchpad that trusted it
+ * would show somebody a Bitcoin pair, take their fee and create a SOL coin.
+ *
+ * So for anything other than SOL the instruction is assembled here, from the
+ * account layout in ash/src/pump.js, which is pinned by tests to real mainnet
+ * launches.
+ */
+export async function buildCustomPairCreate({ payer, mintAddress, name, symbol, metadataUri, quote }) {
+  const { latestBlockhash } = await import('./rpc.js');
+  const { compileV0, computeUnitLimit, computeUnitPrice } = await import('./tx.js');
+
+  if (!quote?.mint || !quote?.tokenProgram) {
+    throw new Error('That pair is missing its token program, so the launch cannot be built safely.');
+  }
+
+  const { blockhash } = await latestBlockhash();
+  const { tx } = compileV0({
+    feePayer: payer,
+    recentBlockhash: blockhash,
+    instructions: [
+      // A create runs to roughly a quarter of a million units; the ceiling is
+      // not charged for, only the units actually used.
+      computeUnitLimit(400_000),
+      computeUnitPrice(200_000),
+      createV2({
+        mint: mintAddress,
+        user: payer,
+        name,
+        symbol,
+        uri: metadataUri,
+        quoteMint: quote.mint,
+        quoteTokenProgram: quote.tokenProgram,
+      }),
+    ],
+  });
+  return tx;
+}
+
+/**
  * The whole launch, as one call.
  *
  * `onStep` is given a stage name before each network or wallet step, because
  * every one of them can stall and a silent button is how somebody clicks
  * twice and pays twice.
  */
-export async function launchToken({ file, name, symbol, description, twitter, telegram, website, devBuySol = 0, onStep = () => {} }) {
+export async function launchToken({ file, name, symbol, description, twitter, telegram, website, devBuySol = 0, quote = null, onStep = () => {} }) {
   if (!state.account) throw new Error('Connect a wallet first.');
   const payer = state.account.address;
 
@@ -145,8 +190,27 @@ export async function launchToken({ file, name, symbol, description, twitter, te
 
   const mint = newMint();
 
+  const custom = Boolean(quote) && quote.mint !== WSOL;
+
   onStep('building');
-  const unsigned = await buildCreate({ payer, mintAddress: mint.address, name, symbol, metadataUri, devBuySol });
+  const unsigned = custom
+    ? await buildCustomPairCreate({ payer, mintAddress: mint.address, name, symbol, metadataUri, quote })
+    : await buildCreate({ payer, mintAddress: mint.address, name, symbol, metadataUri, devBuySol });
+
+  // Ask the cluster what this does before a human is asked to approve it.
+  // On the custom-pair path we assembled the accounts ourselves, and a wrong
+  // account list does not fail politely — it creates the wrong market.
+  if (custom) {
+    onStep('checking');
+    const { simulate } = await import('./rpc.js');
+    const { toBase64 } = await import('./tx.js');
+    const sim = await simulate(toBase64(unsigned));
+    if (sim.err && !/Signature/i.test(JSON.stringify(sim.err))) {
+      const logs = (sim.logs ?? []).filter((l) => /Error|failed|constraint/i.test(l)).slice(-3);
+      throw new Error('The chain rejected this launch before it was signed: '
+        + JSON.stringify(sim.err) + (logs.length ? ' — ' + logs.join(' / ') : ''));
+    }
+  }
 
   onStep('mint-signature');
   const partly = signAsMint(unsigned, mint.address, mint.secret);
@@ -178,5 +242,8 @@ export async function launchToken({ file, name, symbol, description, twitter, te
     // own. A confirmation we could not read is not a failed launch.
   }
 
-  return { signature, mint: mint.address, metadataUri, decimals: PUMP_DECIMALS };
+  return {
+    signature, mint: mint.address, metadataUri, decimals: PUMP_DECIMALS,
+    quote: custom ? { mint: quote.mint, symbol: quote.symbol } : null,
+  };
 }

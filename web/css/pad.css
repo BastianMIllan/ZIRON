@@ -394,6 +394,63 @@
 }
 .launch-form textarea:focus { outline: none; border-color: var(--gold); }
 
+/* The quote-asset picker. A hundred and seventy rows, so it filters. */
+.launch-pair { position: relative; }
+.pair-picker { position: relative; }
+
+.pair-current {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  background: rgba(0, 0, 0, .35); border: 1px solid var(--line-2);
+  border-radius: var(--radius); color: var(--text);
+  padding: 10px 11px; cursor: pointer; text-align: left;
+  font: 400 13px/1.4 var(--sans);
+}
+.pair-current:hover, .pair-current[aria-expanded="true"] { border-color: var(--gold); }
+.pair-current em {
+  font-style: normal; font: 400 11px/1.4 var(--sans); color: var(--mute-2);
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.pair-current b { font: 600 13px/1.4 var(--mono); color: var(--gold); }
+.pair-current .pair-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 12px/1.4 var(--sans); color: var(--mute-2);
+}
+.pair-current .pair-caret { margin-left: auto; font-style: normal; color: var(--mute-2); font-size: 11px; }
+
+.pair-panel {
+  position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 6px);
+  background: #0b0b0d; border: 1px solid var(--gold); border-radius: var(--radius);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .6); overflow: hidden;
+}
+.pair-panel[hidden] { display: none; }
+
+.pair-search {
+  width: 100%; border: 0; border-bottom: 1px solid var(--line-2);
+  background: rgba(0, 0, 0, .5); color: var(--text);
+  padding: 10px 12px; font: 400 13px/1.4 var(--sans);
+}
+.pair-search:focus { outline: none; }
+
+.pair-list { max-height: 264px; overflow-y: auto; }
+.pair-row {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+  background: none; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .04);
+  color: var(--text); padding: 9px 12px; cursor: pointer; text-align: left;
+}
+.pair-row:hover { background: rgba(255, 116, 43, .1); }
+.pair-row.is-on { background: rgba(255, 116, 43, .16); }
+.pair-row b { font: 600 12.5px/1.4 var(--mono); color: var(--gold); min-width: 62px; }
+.pair-row span {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 12px/1.4 var(--sans); color: var(--mute-2);
+}
+.pair-row .pair-tag {
+  font-style: normal; font: 400 10px/1.4 var(--mono); color: var(--mute-2);
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.pair-empty { margin: 0; padding: 14px 12px; font: 400 12px/1.6 var(--sans); color: var(--mute-2); }
+
+.launch-buy[hidden] { display: none; }
 .launch-buy { display: block; }
 .launch-buy em {
   display: block; margin-top: 5px; font-style: normal;

@@ -15,6 +15,7 @@ import { rememberAsset, pendingAssets } from './pending-assets.js';
 import { launchToken, PUMP_DECIMALS } from './launch.js';
 import { state as walletState } from './wallet.js';
 import { mountLaunchWorld } from './launch-world.js';
+import { mountPairPicker } from './pairs.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -307,6 +308,7 @@ async function registerAndWait(body, onWait, { timeoutMs = 180_000 } = {}) {
 const STEP_COPY = {
   metadata: 'Uploading the image and metadata…',
   confirming: 'Waiting for Solana to confirm the launch…',
+  checking: 'Checking the launch against the chain…',
   registering: 'Registering it on Zcash…',
   building: 'Asking pump.fun to build the transaction…',
   'mint-signature': 'Signing as the new mint…',
@@ -327,6 +329,28 @@ function wirePump() {
   const MAX_IMAGE = 5 * 1024 * 1024;
   const OK_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
   let previewUrl = null;
+
+  // What the coin is quoted in. SOL unless somebody picks otherwise.
+  //
+  // A first buy on a custom pair is denominated in the quote token, not SOL,
+  // and would need the launcher to already hold it. Rather than collect an
+  // amount we cannot spend, the field steps aside and says why.
+  const pairNote = $('pump-pair-note');
+  const buyLabel = $('pump-buy-label');
+  const picker = mountPairPicker($('pump-pair-host'), {
+    onChange: (asset) => {
+      const custom = asset.mint !== 'So11111111111111111111111111111111111111112';
+      if (buyLabel) buyLabel.hidden = custom;
+      if (custom) $('pump-buy').value = '0';
+      if (pairNote) {
+        pairNote.hidden = !custom;
+        pairNote.textContent = custom
+          ? `This coin will be priced in ${asset.symbol}. Buyers trade it on pump.fun as usual. `
+            + `A first buy is not available on a custom pair yet, because it has to be paid in ${asset.symbol} rather than SOL.`
+          : '';
+      }
+    },
+  });
 
   /** Show the chosen image, or say why it was refused. */
   function showFile(f) {
@@ -412,10 +436,13 @@ function wirePump() {
         telegram: $('pump-telegram').value.trim(),
         website: $('pump-website').value.trim(),
         devBuySol,
+        quote: picker?.value() ?? null,
         onStep: (step) => say('', STEP_COPY[step] ?? step),
       });
 
-      say('ok', `${symbol} is live on Solana.`);
+      say('ok', res.quote
+        ? `${symbol} is live on Solana, paired with ${res.quote.symbol}.`
+        : `${symbol} is live on Solana.`);
 
       // The mint exists now, so the GENESIS record it needs is computable.
       const spec = buildGenesis({ mint: res.mint, symbol, decimals: PUMP_DECIMALS, rateNum: 1, rateDen: 1 });
@@ -438,6 +465,7 @@ function wirePump() {
       row('mint', res.mint);
       row('launch transaction', res.signature.slice(0, 20) + '…', 'https://solscan.io/tx/' + res.signature);
       row('on pump.fun', 'open the coin', 'https://pump.fun/coin/' + res.mint);
+      if (res.quote) row('paired with', res.quote.symbol);
       out.append(rows);
 
       const reg = node('div', 'burn-actions');
