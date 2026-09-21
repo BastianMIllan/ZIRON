@@ -153,8 +153,16 @@ async function main() {
   } else {
     console.log(green(`  sent: ${res.txid}\n`));
   }
-  console.log(dim(`  change is now ${built.txid}:${built.change > 0n ? built.outputs?.length ?? '' : '—'}`));
-  console.log(dim('  Record that as the next --utxo once it confirms.\n'));
+  if (built.change > 0n) {
+    // Outputs are [OP_RETURN, change]: there is no recipient output, because
+    // the ledger credits the address named in the record, not one the
+    // transaction pays. So the change is always the last output.
+    const changeVout = built.tx.outputs.length - 1;
+    console.log(dim(`  change: ${built.txid}:${changeVout} holds ${built.change} zat`));
+    console.log(dim('  Pass that as --utxo for the next claim, once it confirms.'));
+  } else {
+    console.log(dim('  No change left - this coin is spent. Refund the relay before the next claim.'));
+  }
 }
 
 main().catch((e) => die(e.message));
