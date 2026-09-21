@@ -362,6 +362,35 @@ async function pumpCreateProxy(req, send) {
   }
 }
 
+/**
+ * How many confirmations a Zcash transaction has.
+ *
+ * The pad shows a freshly registered asset before the indexer will count it,
+ * so it needs a way to say how far along the confirmation is rather than
+ * leaving somebody watching an empty page for twelve minutes.
+ */
+async function zcashTxRoute(url, send) {
+  const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
+  const txid = String(url.searchParams.get('txid') ?? '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(txid)) return json(400, { error: 'txid must be 32 bytes of hex' });
+  if (!RELAY) return json(503, { error: 'no Zcash node configured' });
+
+  try {
+    const tx = await RELAY.zcash.transaction(txid);
+    const mined = tx?.in_active_chain === true || (tx?.confirmations ?? 0) >= 1;
+    return json(200, {
+      txid,
+      found: Boolean(tx),
+      mined,
+      confirmations: tx?.confirmations ?? (mined ? 1 : 0),
+      // What the indexer waits for before counting a record.
+      required: 10,
+    });
+  } catch (e) {
+    return json(502, { error: 'could not read that transaction: ' + (e?.message ?? 'unknown') });
+  }
+}
+
 /** Register a Solana mint as an asset by publishing a GENESIS on Zcash. */
 async function registerRoute(req, send) {
   const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
@@ -446,6 +475,11 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/api/pump/create') {
       if (req.method !== 'POST') return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
       return pumpCreateProxy(req, send);
+    }
+
+    if (url.pathname === '/api/zcash/tx') {
+      if (req.method !== 'GET') return send(405, { 'content-type': 'application/json', allow: 'GET' }, '{"error":"GET only"}');
+      return zcashTxRoute(url, send);
     }
 
     if (url.pathname === '/api/register') {

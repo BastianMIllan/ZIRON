@@ -13,6 +13,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { encode, OP } from '../ash/src/envelope.js';
+import { assetId as assetIdOf } from '../ash/src/hash.js';
 import { taddrToHash160 } from '../ash/src/taddr.js';
 import { hex, unhex, unb58 } from '../ash/src/util.js';
 import { SolanaRpc, getBurn, readBurnMemo } from '../ash/src/solana.js';
@@ -218,7 +219,20 @@ export class ClaimRelay {
       });
 
       const out = await this.#send(record, seed);
-      return { ...out, mint: String(mint).trim(), symbol: sym, decimals: dec, mintDecimals: onChainDecimals ?? null };
+      // The asset_id is the tagged hash of the transaction that carries the
+      // GENESIS, so it is knowable the moment we have a txid — before the
+      // block that confirms it. The pad shows the asset immediately on the
+      // strength of that, clearly marked as unconfirmed.
+      const id = hex(await assetIdOf(out.txid));
+      return {
+        ...out,
+        assetId: id,
+        mint: String(mint).trim(),
+        symbol: sym,
+        decimals: dec,
+        mintDecimals: onChainDecimals ?? null,
+        rateNum, rateDen,
+      };
     } finally {
       this.busy = false;
     }

@@ -11,6 +11,7 @@ import { units } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
 import { mountConnect } from './connect-ui.js';
 import { mountPending } from './pending.js';
+import { rememberAsset, pendingAssets } from './pending-assets.js';
 import { launchToken, PUMP_DECIMALS } from './launch.js';
 import { state as walletState } from './wallet.js';
 import { mountLaunchWorld } from './launch-world.js';
@@ -95,6 +96,8 @@ function card(a) {
   art.append(img);
 
   const tags = node('div', 'tcard-tags');
+  // Registered on Zcash, not yet ten blocks deep. Real, but not yet counted.
+  if (a.confirming) tags.append(node('i', 'tag tag-confirming', 'confirming'));
   if (a.contested) tags.append(node('i', 'tag ' + (a.canonical ? 'tag-ok' : 'tag-warn'), a.canonical ? 'canonical' : 'contested'));
   if (a.sealed) tags.append(node('i', 'tag', 'sealed'));
   if (tags.childElementCount) art.append(tags);
@@ -181,16 +184,35 @@ function render() {
   const reg = state.registry;
   const grid = $('pad-grid');
 
-  if (reg.empty) {
+  // Assets registered from this browser that the ledger has not counted yet.
+  // They are real and on Zcash; they simply lack ten confirmations.
+  const waiting = pendingAssets(reg).map((a) => ({
+    assetId: a.assetId, symbol: a.symbol || null,
+    mint: a.mint, mintB58: a.mint,
+    decimals: a.decimals ?? 6, mintDecimals: a.mintDecimals ?? null,
+    rateNum: a.rateNum ?? 1, rateDen: a.rateDen ?? 1,
+    sealed: false, canonical: true, contested: false,
+    height: Number.MAX_SAFE_INTEGER,        // newest, so it sorts to the front
+    claims: 0, burned: 0n, issued: 0n,
+    confirming: true,
+  }));
+
+  if (reg.empty && !waiting.length) {
     grid.replaceChildren(emptyState());
     $('pad-empty').hidden = true;
+  } else if (reg.empty) {
+    grid.replaceChildren(...waiting.map(card));
+    $('pad-empty').hidden = true;
   } else {
-    const rows = visible();
+    const rows = [...waiting, ...visible().filter((a) => !waiting.some((w) => w.assetId === a.assetId))];
     grid.replaceChildren(...rows.map(card));
     $('pad-empty').hidden = rows.length > 0;
   }
 
-  $('stat-assets').textContent = reg.totals.assets;
+  $('stat-assets').textContent = reg.totals.assets + waiting.length;
+  $('stat-assets').title = waiting.length
+    ? `${reg.totals.assets} counted by the ledger, ${waiting.length} still confirming`
+    : '';
   $('stat-claims').textContent = reg.totals.claims;
   setTotal('stat-burned', reg.totals.burned, commonScale(reg.assets, 'mintDecimals'), 'Solana mint');
   setTotal('stat-issued', reg.totals.issued, commonScale(reg.assets, 'decimals'), 'asset');
@@ -405,15 +427,26 @@ function wirePump() {
           const done = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(done.error ?? `the relay answered ${r.status}`);
 
+          // Keep what we just published, so the asset's page works now rather
+          // than in twelve minutes when the indexer catches up.
+          rememberAsset({
+            assetId: done.assetId, txid: done.txid, mint: done.mint, symbol: done.symbol,
+            decimals: done.decimals, mintDecimals: done.mintDecimals,
+            rateNum: done.rateNum ?? 1, rateDen: done.rateDen ?? 1,
+          });
+
           regStatus.className = 'launch-status ok';
           regStatus.textContent = done.already
             ? 'Already registered on Zcash.'
-            : 'Registered on Zcash. Your asset_id is the tagged hash of this transaction, so it exists once it is mined — a few minutes.';
-          const a = node('a', 'btn btn-primary', 'View the registration on Zcash');
+            : 'Registered on Zcash. Your coin has a page now; it says how many confirmations it has while the ledger catches up.';
+
+          const open = node('a', 'btn btn-primary', 'Open your coin');
+          open.href = `token.html?id=${encodeURIComponent(done.assetId)}`;
+          const a = node('a', 'btn btn-ghost', 'View on Zcash');
           a.href = done.explorer;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
-          reg.replaceChildren(a);
+          reg.replaceChildren(open, a);
         } catch (e) {
           regStatus.className = 'launch-status err';
           regStatus.textContent = e.message;

@@ -526,3 +526,24 @@
   .burn-actions { flex-direction: column; }
   .burn-actions .btn { width: 100%; justify-content: center; }
 }
+
+/* ── confirming ────────────────────────────────────────────────── */
+
+.tag-confirming {
+  border-color: #ffb85c !important;
+  color: #ffb85c !important;
+}
+
+.confirming {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;
+  margin: 0 0 20px; padding: 12px 14px;
+  border-left: 2px solid #ffb85c; background: rgba(255, 184, 92, .07);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font: 400 12.5px/1.7 var(--sans); color: var(--mute);
+}
+.confirming b { color: #ffb85c; font: 500 12.5px/1.7 var(--mono); }
+.confirming-track {
+  flex-basis: 100%; height: 3px; margin-top: 6px; border-radius: 2px;
+  background: rgba(255, 184, 92, .18); overflow: hidden;
+}
+.confirming-track i { display: block; height: 100%; background: #ffb85c; transition: width .4s; }

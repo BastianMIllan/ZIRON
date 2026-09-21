@@ -11,6 +11,7 @@ import { paintIcons } from './icons.js';
 import { mountConnect } from './connect-ui.js';
 import { mountBurn } from './burn.js';
 import { mountPending } from './pending.js';
+import { pendingAsset, watchConfirmations } from './pending-assets.js';
 import { onChange as onWalletChange } from './wallet.js';
 
 const $ = id => document.getElementById(id);
@@ -33,7 +34,38 @@ try {
   const registry = await loadRegistry();
   mountPending(registry);
   const wanted = new URLSearchParams(location.search).get('id');
-  const d = wanted ? assetFrom(registry, wanted) : null;
+  let d = wanted ? assetFrom(registry, wanted) : null;
+
+  // The registry only counts records with ten confirmations. An asset
+  // registered a minute ago is real and knowable but not yet counted, so show
+  // what we published rather than an empty page, clearly marked.
+  let provisional = null;
+  if (!d && wanted) {
+    provisional = pendingAsset(wanted, registry);
+    if (provisional) {
+      d = {
+        assetId: provisional.assetId,
+        symbol: provisional.symbol || null,
+        mint: provisional.mint,
+        mintB58: provisional.mint,
+        decimals: provisional.decimals ?? 6,
+        mintDecimals: provisional.mintDecimals ?? null,
+        rateNum: provisional.rateNum ?? 1,
+        rateDen: provisional.rateDen ?? 1,
+        flags: 0,
+        sealed: false,
+        genesisTxid: provisional.txid,
+        height: null,
+        canonical: true,
+        contested: false,
+        burnsIndexed: null,
+        claims: 0,
+        burned: 0n,
+        issued: 0n,
+        claimList: [],
+      };
+    }
+  }
 
   if (!d) {
     // An empty registry means this indexer found nothing in the range it read.
@@ -57,6 +89,15 @@ try {
     document.title = `${sym} — $ZIRON`;
     $('token-status').hidden = true;
     $('token-view').hidden = false;
+
+    // A provisional asset gets a live strip saying how far along it is, so
+    // nobody is left guessing whether it worked.
+    if (provisional?.txid) {
+      const strip = document.createElement('div');
+      strip.id = 'confirming-strip';
+      $('token-view').prepend(strip);
+      watchConfirmations(strip, provisional.txid);
+    }
     document.documentElement.style.setProperty('--tone', tokenAccent(d.assetId));
 
     $('tk-art').src = tokenArt(d.assetId, 320);
