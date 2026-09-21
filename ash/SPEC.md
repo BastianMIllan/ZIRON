@@ -256,32 +256,37 @@ Spend a carrier without a protocol memo in the successor. The lineage ends.
 | R13 | DEPTH | both | not final |
 | R14 | SEALED | zcash | a claim after issuance was sealed |
 | R15 | PLANHASH | zcash | a split with no matching public commitment |
-| R16 | BINDING | both | a claim whose commitment the burner did not name |
+| R16 | BINDING | both | a claim that does not spend the note the burner named |
 
 ### R16 and the reserved note
 
 `burn_ref` is `H(solana_signature)` and Solana signatures are public, so citing
-a burn proves nothing about having made it. The burn memo therefore carries the
-commitment the burner will create:
+a burn proves nothing about having made it. The burn memo therefore names the
+nullifier of the note the claim will spend:
 
-    ASH1|<asset_id:16 hex>|<cmx:64 hex>
+    ASH1|<asset_id:16 hex>|<nullifier:64 hex>
 
-and a CLAIM is accepted only when its `cmx` is that one. Every indexer can
-check it, no signature is needed, and nothing is leaked — `cmx` is public on
-Zcash the moment the claim lands.
+and a CLAIM is accepted only when its transaction reveals that nullifier. Every
+indexer can check it against the block, no signature is needed, and only the
+holder of that note can produce it — a nullifier is revealed exactly once, by
+whoever can spend the note.
 
-The consequence is worth stating plainly. `cmx` is a function of `rho`, and
-`rho` is the nullifier of the note spent in the same action, so committing to a
-commitment also commits to **which note the claim will spend**. A wallet must
-reserve that note between preparing and burning. If it is spent elsewhere the
-burn cannot be claimed by anyone, its owner included, because no other note
-produces that commitment. That is the price of a binding a public indexer can
-verify without a signature, and the ordering is therefore:
+**Why a nullifier and not the new note's commitment.** Committing to `cmx`
+would be the obvious design and it does not work: `orchard 0.15.5` draws an
+output's `rseed` inside the transaction builder, and neither
+`Builder::add_ironwood_output` nor the PCZT Constructor role exposes a way to
+choose it. The PCZT carries an `rseed` field, but it is populated *from* the
+note the builder already made. So `cmx` does not exist until the bundle is
+built, and cannot be named beforehand. A nullifier is a function of a note the
+burner already holds, so it can be computed with no transaction at all.
 
-1. reserve a funding note and compute its nullifier
-2. derive `rho`, draw `rseed`, compute `cmx`
-3. burn on Solana, naming `cmx` in the memo
-4. publish the CLAIM, spending exactly that funding note
+**The cost.** The note must be reserved between preparing and burning. Spend it
+anywhere else and its nullifier is used up, so the burn can no longer be
+claimed by anyone, its owner included. The ordering is therefore:
+
+1. choose the note the claim will spend and compute its nullifier
+2. burn on Solana, naming that nullifier in the memo
+3. publish the CLAIM in a transaction that spends exactly that note
 
 Ties in R5 are broken by `(height, position)`, which is a total order and needs
 no first-seen convention.
@@ -517,7 +522,7 @@ Remaining before broadcast: a node to send to.
 | split out more than went in | R11 |
 | hand a buyer a note outside the plan | R12 |
 | promise one note to two buyers | R15 — one commitment, one story |
-| claim somebody else’s burn | R16 — the burner named the commitment |
+| claim a burn you did not make | R16 — the burner named the note it spends |
 | spend someone else's carrier | impossible — it cannot sign |
 | double-spend a carrier | impossible — the nullifier set |
 | censor a mint | pointless — the burner claims their own burn |

@@ -129,23 +129,22 @@ export async function applyRecord(state, rec, ctx = {}) {
   }
 
   // R16. burn_ref is the hash of a public signature, so citing a burn proves
-  // nothing about who made it. The burner names the commitment they intend to
-  // create; a claim carrying any other commitment is somebody else's.
+  // nothing about who made it. The burner names the nullifier their claim will
+  // reveal; only the holder of that note can produce it, and a nullifier can
+  // be spent exactly once.
   const intent = burn.intent ?? null;
-  if (!intent || !intent.cmx) {
+  if (!intent || !intent.nullifier) {
     return note({
       ok: false, rule: 'R16', name: env.name, env,
-      detail: 'the burn names no commitment, so any claim on it would be unauthenticated',
+      detail: 'the burn names no nullifier, so any claim on it would be unauthenticated',
     });
   }
-  if (intent.cmx !== cmx) {
+  if (!(rec.nullifiers ?? []).includes(intent.nullifier)) {
     return note({
       ok: false, rule: 'R16', name: env.name, env,
-      detail: `the burner named commitment ${intent.cmx.slice(0, 12)}…, this claim carries ${cmx.slice(0, 12)}…`,
+      detail: `the burner named nullifier ${intent.nullifier.slice(0, 12)}…, which this transaction does not spend`,
     });
   }
-  // The memo also names the asset; a mismatch means this burn was made for a
-  // different asset and is not spendable here.
   if (intent.assetId && intent.assetId !== assetKey) {
     return note({
       ok: false, rule: 'R16', name: env.name, env,

@@ -89,7 +89,7 @@ class RealChain {
   zcash() { return { tx: async (id) => this.txs.find((t) => t.txid === id) ?? null }; }
   solana() { return { burn: async (r) => this.burns.get(r) ?? null }; }
   records() {
-    // R16: the burner names, on Solana, the commitment their claim will carry.
+    // R16: the burner names, on Solana, the nullifier their claim will spend.
     // The first claim to cite a burn fixes it here and later ones cannot move
     // it, which is what makes a burn unstealable.
     for (const t of this.txs) {
@@ -97,11 +97,12 @@ class RealChain {
       const env = decode(t.opReturn);
       if (!env.ok || env.op !== OP.CLAIM) continue;
       const burn = this.burns.get(hex(env.burnRef));
-      if (burn && !burn.intent?.cmx) burn.intent = { assetId: hex(env.assetId), cmx: hex(env.cmx) };
+      if (burn && !burn.intent?.nullifier) burn.intent = { assetId: hex(env.assetId), nullifier: t.nullifiers?.[0] };
     }
     return this.txs.filter((t) => t.opReturn).map((t) => ({
       txid: t.txid, height: t.height, index: t.index,
       confirmations: t.confirmations, opReturn: t.opReturn, outputCmx: t.outputCmx,
+      nullifiers: t.nullifiers,
     }));
   }
 }

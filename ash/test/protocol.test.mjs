@@ -228,12 +228,12 @@ test('R5 — the second claimant cannot verify, and it is the earlier one that w
   assert.equal(r.rule, 'R5');
 });
 
-test('R16 — a burn bound to one commitment cannot be claimed with another', async () => {
+test('R16 — a burn bound to one nullifier cannot be claimed by spending another', async () => {
   const { c, alice, eve } = await world();
   const burn = await c.burn(1_000000n);
 
-  // Alice decides, before burning, which note she will create. On Solana that
-  // choice goes in the memo and cannot be edited afterwards.
+  // Alice decides, before burning, which note her claim will spend. On Solana
+  // that choice goes in the memo and cannot be edited afterwards.
   c.bindBurn(burn, 'ab'.repeat(32), c.asset.assetId);
 
   // Eve watches the chain, sees the burn, and claims it with her own note.
@@ -242,31 +242,31 @@ test('R16 — a burn bound to one commitment cannot be claimed with another', as
 
   const rejected = ledger.history.filter((h) => !h.ok);
   assert.equal(rejected.length, 1);
-  assert.equal(rejected[0].rule, 'R16', 'a claim carrying the wrong commitment is refused');
+  assert.equal(rejected[0].rule, 'R16', 'a claim spending a different note is refused');
   // world() lands one honest claim; the thief adds nothing to it.
   assert.equal(ledger.order.length, 1, 'the thief issues nothing');
   assert.equal(ledger.order[0].burnRef !== burn.burnRef, true, 'and not against this burn');
 });
 
-test('R16 — a burn naming no commitment is claimable by nobody', async () => {
+test('R16 — a burn naming no nullifier is claimable by nobody', async () => {
   const { c, alice } = await world();
   const burn = await c.burn(1_000000n);
-  burn.intent = { assetId: c.asset.assetId, cmx: null };   // an unbound burn
 
-  // Deliberately claim without letting the simulator bind it, the way a burn
-  // made before this rule existed would look.
+  // Claim it, then strip the binding: this is what a burn made before the rule
+  // existed looks like, and it must not be claimable rather than claimable by
+  // whoever gets there first.
   const { tx } = await c.claim(burn, alice, { label: 'unbound' });
-  burn.intent = { assetId: c.asset.assetId, cmx: null };
+  burn.intent = { assetId: c.asset.assetId, nullifier: null };
 
   const ledger = await rebuild(c.records(), { solana: c.solanaSource() });
   const rejected = ledger.history.filter((h) => !h.ok);
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].rule, 'R16');
-  assert.match(rejected[0].detail, /names no commitment/);
+  assert.match(rejected[0].detail, /names no nullifier/);
   assert.equal(tx.opReturn.length, 62);
 });
 
-test('R16 — the burner who named the commitment is the one who gets it', async () => {
+test('R16 — the burner who named the nullifier is the one who gets it', async () => {
   const { c, alice } = await world();
   const burn = await c.burn(1_000000n);
   await c.claim(burn, alice, { label: 'claim' });          // binds as it claims

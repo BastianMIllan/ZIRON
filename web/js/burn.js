@@ -5,10 +5,10 @@
 // nothing is a toast that scrolls away, and the panel refuses to let anyone
 // burn until they have something to claim it with.
 //
-// R16 shapes this screen. A claim is only accepted when its note commitment is
-// the one the burn memo named, so the commitment has to exist *before* the
-// burn. That is why this asks for one instead of offering a single button —
-// hiding the requirement would produce burns nobody can ever claim.
+// R16 shapes this screen. A claim is only accepted when it spends the note the
+// burn memo named, so that note has to be chosen *before* the burn. That is
+// why this asks for a nullifier instead of offering a single button — hiding
+// the requirement would produce burns nobody can ever claim.
 
 import { state as walletState, signAndSend, walletSends } from './wallet.js';
 import { tokenAccountsFor, latestBlockhash, simulate, send as sendTx, confirm } from './rpc.js';
@@ -23,15 +23,15 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-const CMX_RE = /^[0-9a-f]{64}$/i;
-/** Accept either a bare commitment or the whole memo the CLI prints. */
-function readCommitment(input) {
+const NF_RE = /^[0-9a-f]{64}$/i;
+/** Accept either a bare nullifier or the whole memo the CLI prints. */
+function readNullifier(input) {
   const t = String(input ?? '').trim();
   if (!t) return null;
-  if (CMX_RE.test(t)) return t.toLowerCase();
+  if (NF_RE.test(t)) return t.toLowerCase();
   const parts = t.split('|');
   const last = parts[parts.length - 1]?.trim();
-  return CMX_RE.test(last ?? '') ? last.toLowerCase() : null;
+  return NF_RE.test(last ?? '') ? last.toLowerCase() : null;
 }
 
 /** Burns this browser knows about and has not seen claimed. */
@@ -113,7 +113,7 @@ export function mountBurn(host, asset) {
     const box = el('div', 'burn-done');
     box.append(el('h2', '', 'Burned. Now claim it.'));
     box.append(el('p', '', `${units(BigInt(entry.amount), entry.decimals)} ${asset.symbol ? '$' + asset.symbol : ''} destroyed on Solana. `
-      + 'Nobody can take this claim from you — the burn named your commitment, and only your note matches it. '
+      + 'Nobody can take this claim from you — the burn named your note, and only you can spend it. '
       + 'But nobody will finish it for you either.'));
 
     const dl = el('dl', 'burn-out');
@@ -131,12 +131,12 @@ export function mountBurn(host, asset) {
     };
     row('signature', entry.signature.slice(0, 24) + '…', 'https://solscan.io/tx/' + entry.signature);
     row('burn_ref', entry.burnRef);
-    row('commitment', entry.cmx.slice(0, 32) + '…');
+    row('nullifier', entry.nullifier.slice(0, 32) + '…');
     box.append(dl);
 
     box.append(el('p', '', 'Finish it with the record this produces:'));
     const cmd = el('pre', 'burn-cmd',
-      `node ash/bin/claim.mjs finish \\\n  --commitment ${entry.cmx.slice(0, 16)} \\\n  --burn-ref ${entry.burnRef}`);
+      `node ash/bin/claim.mjs finish \\\n  --nullifier ${entry.nullifier.slice(0, 16)} \\\n  --burn-ref ${entry.burnRef}`);
     box.append(cmd);
 
     const copy = el('button', 'btn btn-ghost', 'Copy command');
@@ -156,7 +156,7 @@ export function mountBurn(host, asset) {
     return box;
   }
 
-  /** Ready to burn: an amount, and the commitment R16 requires. */
+  /** Ready to burn: an amount, and the nullifier R16 requires. */
   function ready() {
     const account = holdings[0];
     const decimals = account.decimals;
@@ -169,27 +169,27 @@ export function mountBurn(host, asset) {
     if (asset.symbol) bal.append(el('span', '', ' $' + asset.symbol));
     box.append(bal);
 
-    // ── step 1: the commitment ────────────────────────────────────
+    // ── step 1: name the note this claim will spend ───────────────
     const step1 = el('div', 'burn-step');
     step1.append(el('h3', '', '1. Prepare your claim'));
     step1.append(el('p', '',
-      'A burn can only be claimed by the note it names, which is what stops anyone else taking it. '
-      + 'Run this first — it gives you the commitment to paste below.'));
+      'A burn can only be claimed by spending the note it names, which is what stops anyone else taking it. '
+      + 'Run this first — it gives you the nullifier to paste below.'));
     step1.append(el('pre', 'burn-cmd',
-      `node ash/bin/claim.mjs prepare \\\n  --asset ${asset.assetId} \\\n  --spending-key <your key> \\\n  --nullifier <note you will spend> \\\n  --amount <asset units>`));
+      `node ash/bin/claim.mjs prepare \\\n  --asset ${asset.assetId} \\\n  --spending-key <your key> \\\n  --note-rho <hex> --note-rseed <hex> --note-value <zatoshi> \\\n  --amount <asset units>`));
     box.append(step1);
 
-    // ── step 2: amount and commitment ─────────────────────────────
+    // ── step 2: amount and nullifier ──────────────────────────────
     const form = el('form', 'burn-form');
 
-    const cmxLabel = el('label', '', 'Commitment from that command');
-    const cmxInput = el('input');
-    cmxInput.id = 'burn-cmx';
-    cmxInput.placeholder = 'paste the memo, or the 64-hex commitment';
-    cmxInput.spellcheck = false;
-    cmxInput.autocomplete = 'off';
-    cmxLabel.append(cmxInput);
-    form.append(cmxLabel);
+    const nfLabel = el('label', '', 'Nullifier from that command');
+    const nfInput = el('input');
+    nfInput.id = 'burn-nullifier';
+    nfInput.placeholder = 'paste the memo, or the 64-hex nullifier';
+    nfInput.spellcheck = false;
+    nfInput.autocomplete = 'off';
+    nfLabel.append(nfInput);
+    form.append(nfLabel);
 
     const amtLabel = el('label', 'burn-amount', 'Amount to burn');
     const amtWrap = el('div', 'burn-amount-row');
@@ -220,8 +220,8 @@ export function mountBurn(host, asset) {
       e.preventDefault();
       if (busy) return;
 
-      const cmx = readCommitment(cmxInput.value);
-      if (!cmx) { say('err', 'That is not a commitment. It is 64 hex characters, or the whole memo the command printed.'); return; }
+      const nullifier = readNullifier(nfInput.value);
+      if (!nullifier) { say('err', 'That is not a nullifier. It is 64 hex characters, or the whole memo the command printed.'); return; }
 
       const raw = String(amtInput.value ?? '').trim().replace(/,/g, '');
       if (!/^\d+(\.\d+)?$/.test(raw)) { say('err', 'Enter an amount.'); return; }
@@ -238,7 +238,7 @@ export function mountBurn(host, asset) {
         const owner = walletState.account.address;
         const { blockhash } = await latestBlockhash();
 
-        const memoText = `ASH1|${asset.assetId}|${cmx}`;
+        const memoText = `ASH1|${asset.assetId}|${nullifier}`;
         const { tx } = compileV0({
           feePayer: owner,
           recentBlockhash: blockhash,
@@ -282,7 +282,7 @@ export function mountBurn(host, asset) {
 
         const ref = hex(await computeBurnRef(signature));
         const entry = {
-          assetId: asset.assetId, signature, burnRef: ref, cmx,
+          assetId: asset.assetId, signature, burnRef: ref, nullifier,
           amount: String(base), decimals, at: new Date().toISOString(),
         };
         rememberBurn(entry);

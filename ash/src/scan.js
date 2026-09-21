@@ -128,7 +128,22 @@ export function recordsInBlock(block) {
       ashOutputs: ours.length,
       // commitments of this transaction's shielded outputs, for R7
       outputCmx: shieldedCommitments(tx),
+      // the nullifiers it reveals, for R16: a claim must spend the note the
+      // burner named
+      nullifiers: shieldedNullifiers(tx),
     });
+  }
+  return out;
+}
+
+/** The Ironwood (and Orchard) nullifiers a transaction reveals. */
+function shieldedNullifiers(tx) {
+  const out = [];
+  for (const key of ['ironwood', 'orchard']) {
+    for (const a of tx?.[key]?.actions ?? []) {
+      const nf = a.nullifier ?? a.nf;
+      if (nf) out.push(String(nf).toLowerCase());
+    }
   }
   return out;
 }

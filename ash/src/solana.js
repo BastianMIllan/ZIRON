@@ -243,42 +243,37 @@ export function createBurnSource(rpc, { mint, concurrency = 1 } = {}) {
 }
 
 /**
- * The memo a burner attaches. It tags the transaction for watchers; it does not
- * name a recipient, because in ASH the burner claims their own burn on Zcash
- * and the CLAIM there names the carrier. Nothing on Solana needs to know a
- * Zcash address, which is the whole reason there is no relayer.
- */
-/**
  * The memo a burner attaches.
  *
- * It names the asset and the note commitment the burner is going to create on
- * Zcash. That second field is what stops the burn being stolen: burn_ref is a
- * hash of a public signature, so anybody can cite this burn, but only the
- * person who built the note can produce a transaction whose output commitment
- * matches the one named here.
+ * It names the asset and the nullifier of the note the claim will spend. That
+ * second field is what stops the burn being taken: burn_ref is a hash of a
+ * public signature, so anybody can cite this burn, but only the holder of that
+ * note can produce its nullifier, and a nullifier can be revealed exactly once.
  *
- * Committing to cmx before burning means the note must be built first. That is
- * no hardship — the note is deterministic in its rseed, so if the Zcash side
- * fails to land it can be rebuilt identically and retried.
+ * It names a nullifier rather than the new note's commitment because a
+ * commitment is not knowable in advance: orchard 0.15.5 draws the output's
+ * rseed inside the builder and exposes no way to choose it, so cmx does not
+ * exist until the bundle is built. A nullifier is a function of a note the
+ * burner already holds, so they can compute it before they burn.
  */
-export const burnMemo = (assetIdHex, cmxHex) => {
+export const burnMemo = (assetIdHex, nullifierHex) => {
   if (!/^[0-9a-f]{16}$/i.test(assetIdHex)) throw new Error('asset_id must be 8 bytes of hex');
-  if (!/^[0-9a-f]{64}$/i.test(cmxHex)) throw new Error('cmx must be 32 bytes of hex');
-  return `${ASH_MEMO_PREFIX}|${assetIdHex.toLowerCase()}|${cmxHex.toLowerCase()}`;
+  if (!/^[0-9a-f]{64}$/i.test(nullifierHex)) throw new Error('nullifier must be 32 bytes of hex');
+  return `${ASH_MEMO_PREFIX}|${assetIdHex.toLowerCase()}|${nullifierHex.toLowerCase()}`;
 };
 
 /**
- * The asset and commitment a burn memo names, or null for either field it
- * does not. Only our own prefix is considered; other protocols put memos on
- * Solana too and none of them are talking to us.
+ * The asset and nullifier a burn memo names, or null for either field it does
+ * not. Only our own prefix is considered; other protocols put memos on Solana
+ * too and none of them are talking to us.
  */
 export function readBurnMemo(memos) {
   for (const m of memos ?? []) {
     if (!String(m).startsWith(ASH_MEMO_PREFIX + '|')) continue;
-    const [, assetId, cmx] = String(m).split('|');
+    const [, assetId, nullifier] = String(m).split('|');
     return {
       assetId: /^[0-9a-f]{16}$/i.test(assetId ?? '') ? assetId.toLowerCase() : null,
-      cmx: /^[0-9a-f]{64}$/i.test(cmx ?? '') ? cmx.toLowerCase() : null,
+      nullifier: /^[0-9a-f]{64}$/i.test(nullifier ?? '') ? nullifier.toLowerCase() : null,
     };
   }
   return null;

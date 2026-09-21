@@ -123,7 +123,7 @@ export class SimChain {
       // What the burner committed to. Fixed on Solana at burn time and not
       // changeable afterwards, which is the whole point of R16. bindBurn()
       // stands in for the burner having chosen it before they burned.
-      intent: { assetId: this.asset?.assetId ?? null, cmx: null },
+      intent: { assetId: this.asset?.assetId ?? null, nullifier: null },
     };
     this.burns.set(burn.burnRef, burn);
     return burn;
@@ -138,10 +138,10 @@ export class SimChain {
    * and leaves a burn already bound to someone else unclaimable by anybody
    * else, which is what R16 has to guarantee.
    */
-  bindBurn(burn, cmxHex, assetId = null) {
-    if (burn.intent?.cmx) return burn;
-    burn.intent = { assetId: assetId ?? burn.intent?.assetId ?? null, cmx: cmxHex };
-    burn.memos = [`ASH1|${burn.intent.assetId ?? ''}|${cmxHex}`];
+  bindBurn(burn, nullifierHex, assetId = null) {
+    if (burn.intent?.nullifier) return burn;
+    burn.intent = { assetId: assetId ?? burn.intent?.assetId ?? null, nullifier: nullifierHex };
+    burn.memos = [`ASH1|${burn.intent.assetId ?? ''}|${nullifierHex}`];
     return burn;
   }
 
@@ -243,9 +243,10 @@ export class SimChain {
     }));
     tx.actions[0].output.memo = memo;
 
-    // The burner names their commitment on Solana before burning. Bind it here
-    // if nobody has, which is the honest case; a burn already bound stays bound.
-    this.bindBurn(burn, hex(cmxOverride ?? cmx), a.assetId);
+    // The burner names, on Solana before burning, the nullifier their claim
+    // will spend. Bind it here if nobody has, which is the honest case; a burn
+    // already bound stays bound.
+    this.bindBurn(burn, tx.nullifiers?.[0], a.assetId);
 
     tx.opReturn = encode({
       op: OP.CLAIM,
@@ -338,6 +339,7 @@ export class SimChain {
     return this.txs.filter((t) => t.opReturn).map((t) => ({
       txid: t.txid, height: t.height, index: t.index,
       confirmations: t.confirmations, opReturn: t.opReturn, outputCmx: t.outputCmx,
+      nullifiers: t.nullifiers,
     }));
   }
 }

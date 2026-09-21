@@ -51,10 +51,10 @@ export class RealChain {
    * Record the commitment a burn may be claimed with. Immutable once set,
    * exactly as a Solana memo is once the burn is signed.
    */
-  bindBurn(burnRefHex, cmxHex, assetIdHex = null) {
+  bindBurn(burnRefHex, nullifierHex, assetIdHex = null) {
     const burn = this.burns.get(burnRefHex);
-    if (!burn || burn.intent?.cmx) return burn ?? null;
-    burn.intent = { assetId: assetIdHex ?? burn.intent?.assetId ?? null, cmx: cmxHex };
+    if (!burn || burn.intent?.nullifier) return burn ?? null;
+    burn.intent = { assetId: assetIdHex ?? burn.intent?.assetId ?? null, nullifier: nullifierHex };
     return burn;
   }
 
@@ -102,7 +102,7 @@ export class RealChain {
       // names a commitment, which stands in for the burner having chosen it
       // before they burned; once set it does not move, so a second claimant
       // cannot redirect the burn. See R16.
-      intent: { assetId: null, cmx: null },
+      intent: { assetId: null, nullifier: null },
     };
     this.burns.set(burnRef, burn);
     return burn;
@@ -120,12 +120,15 @@ export class RealChain {
     for (const t of this.txs) {
       if (!t.opReturn) continue;
       const env = decode(t.opReturn);
-      if (env.ok && env.op === OP.CLAIM) this.bindBurn(hex(env.burnRef), hex(env.cmx), hex(env.assetId));
+      // The burner named a nullifier their claim would spend; the first claim
+      // to cite a burn records which one, and it cannot move afterwards.
+      if (env.ok && env.op === OP.CLAIM) this.bindBurn(hex(env.burnRef), t.nullifiers?.[0], hex(env.assetId));
     }
 
     return this.txs.filter((t) => t.opReturn).map((t) => ({
       txid: t.txid, height: t.height, index: t.index,
       confirmations: t.confirmations, opReturn: t.opReturn, outputCmx: t.outputCmx,
+      nullifiers: t.nullifiers,
     }));
   }
 
