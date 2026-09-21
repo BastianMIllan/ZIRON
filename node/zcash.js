@@ -11,7 +11,16 @@
 // each claim becomes the input of the next. Seed it once with a funding
 // txid:vout and it walks itself forward from there.
 
-const RPC_TIMEOUT_MS = 25_000;
+const RPC_TIMEOUT_MS = 45_000;
+const RPC_RETRIES = 4;
+
+/**
+ * The node we can afford answers roughly one call every five seconds, and the
+ * indexer competes for the same budget. A user-facing call that loses that race
+ * must wait and try again, not fail: from the outside a rate limit and a broken
+ * relay look identical, and only one of them is worth telling somebody about.
+ */
+const retryable = (e) => /timeout|aborted|429|rate|ETIMEDOUT|ECONNRESET|fetch failed|socket/i.test(e?.message ?? '');
 
 export class ZcashRpcError extends Error {
   constructor(message, code = null) {
@@ -29,29 +38,47 @@ export class ZcashNode {
     this.id = 0;
   }
 
-  async call(method, params = []) {
-    let res;
-    try {
-      res = await fetch(this.url, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(this.key ? { 'x-api-key': this.key } : {}),
-        },
-        body: JSON.stringify({ jsonrpc: '1.0', id: ++this.id, method, params }),
-        signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
-      });
-    } catch (e) {
-      throw new ZcashRpcError(`could not reach the Zcash node: ${e.message}`);
+  async call(method, params = [], { retries = RPC_RETRIES } = {}) {
+    let last;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (attempt) {
+        // Back off, with a floor above the node's own rate window so a retry
+        // is not spent losing the same race again.
+        await new Promise((r) => setTimeout(r, Math.min(12_000, 3_000 * 2 ** (attempt - 1))));
+      }
+      let res;
+      try {
+        res = await fetch(this.url, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(this.key ? { 'x-api-key': this.key } : {}),
+          },
+          body: JSON.stringify({ jsonrpc: '1.0', id: ++this.id, method, params }),
+          signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+        });
+      } catch (e) {
+        last = new ZcashRpcError(`could not reach the Zcash node: ${e.message}`);
+        if (retryable(e)) continue;
+        throw last;
+      }
+
+      if (res.status === 429 || res.status >= 500) {
+        last = new ZcashRpcError(`the Zcash node answered ${res.status}`);
+        continue;
+      }
+
+      let body;
+      try {
+        body = await res.json();
+      } catch {
+        last = new ZcashRpcError(`the Zcash node answered ${res.status} with no JSON`);
+        continue;
+      }
+      if (body.error) throw new ZcashRpcError(body.error.message ?? String(body.error), body.error.code);
+      return body.result;
     }
-    let body;
-    try {
-      body = await res.json();
-    } catch {
-      throw new ZcashRpcError(`the Zcash node answered ${res.status} with no JSON`);
-    }
-    if (body.error) throw new ZcashRpcError(body.error.message ?? String(body.error), body.error.code);
-    return body.result;
+    throw last ?? new ZcashRpcError('the Zcash node did not answer');
   }
 
   /**
