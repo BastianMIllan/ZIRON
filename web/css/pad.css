@@ -309,3 +309,52 @@
   .launch-copy h1 { font-size: 76px; margin-bottom: 15px; }
   .launch-copy p { margin-bottom: 15px; }
 }
+
+/* ── wallet ────────────────────────────────────────────────────────
+   The connect control lives in the HUD; the picker is a plain modal
+   reusing .modal / .modal-card from above. */
+
+.btn-connect {
+  font: 500 10.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase;
+  padding: 7px 11px; border: 1px solid var(--line); background: transparent;
+  color: var(--mute); border-radius: var(--radius); cursor: pointer; white-space: nowrap;
+  transition: color .16s, border-color .16s;
+}
+.btn-connect:hover { color: var(--gold); border-color: var(--gold); }
+.btn-connect.is-connected { color: var(--gold); border-color: var(--gold); }
+.btn-connect.is-connected::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px;
+  border-radius: 50%; background: var(--gold); vertical-align: middle;
+}
+
+.wallet-card { width: min(420px, 100%); }
+.wallet-list { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 4px; }
+
+.wallet-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 12px 14px; cursor: pointer; color: var(--text);
+  border: 1px solid var(--line-2); border-radius: var(--radius);
+  background: rgba(255, 255, 255, .015);
+  font: 500 14px/1 var(--sans);
+  transition: border-color .16s, background .16s;
+}
+.wallet-row:hover:not(:disabled) { border-color: var(--gold); background: rgba(255, 255, 255, .035); }
+.wallet-row:disabled { opacity: .55; cursor: progress; }
+.wallet-row.is-busy .wallet-name::after {
+  content: ' — approve in your wallet';
+  font: 400 11px/1 var(--mono); color: var(--mute-2); text-transform: none; letter-spacing: 0;
+}
+.wallet-icon { border-radius: 6px; flex: none; }
+.wallet-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.wallet-none { margin: 4px 0 12px; font: 400 13.5px/1.7 var(--sans); color: var(--mute); }
+.wallet-install { display: flex; gap: 8px; flex-wrap: wrap; }
+.wallet-error {
+  margin: 10px 0 0; padding: 10px 12px; border-left: 2px solid #ff6b5c;
+  background: rgba(255, 107, 92, .07); border-radius: 0 var(--radius) var(--radius) 0;
+  font: 400 12.5px/1.6 var(--sans); color: #ffb0a6;
+}
+
+@media (max-width: 720px) {
+  .btn-connect { padding: 6px 9px; font-size: 10px; }
+}

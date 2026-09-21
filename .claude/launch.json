@@ -2,9 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "wax",
+      "name": "ziron-pad",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["node/serve.mjs"],
+      "runtimeArgs": ["node/server.mjs"],
       "port": 4173
     }
   ]

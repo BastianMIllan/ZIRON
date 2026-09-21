@@ -1,19 +1,9 @@
 {
-  "generatedAt": "2026-09-21T00:16:26.678Z",
-  "network": "main",
-  "source": {
-    "zcash": "https://zcash-mainnet-zebrad.gateway.tatum.io",
-    "solana": "https://api.mainnet-beta.solana.com"
-  },
-  "tip": 3490541,
-  "scanned": {
-    "from": 3490529,
-    "to": 3490531,
-    "blocksRead": 3,
-    "blocksFailed": 0,
-    "recordsFound": 0,
-    "errors": []
-  },
+  "generatedAt": "2026-09-21T01:01:27.471Z",
+  "network": null,
+  "source": null,
+  "tip": null,
+  "scanned": null,
   "assets": [],
   "claims": [],
   "refused": [],
@@ -23,6 +13,6 @@
     "burned": "0",
     "issued": "0"
   },
-  "root": "154855ab990a49fa21d169745da7ca77d8584931c3beb0fce5bec53836432e96",
-  "empty": true
+  "empty": true,
+  "reason": "No Zcash node configured. Set ZCASH_RPC, or pass --zcash <rpc url>, to index a real chain."
 }

@@ -5,6 +5,7 @@ const entries = [
   ['web/js/visuals.js', 'web/js/visuals.bundle.js'],
   ['web/js/explore.js', 'web/js/explore.bundle.js'],
   ['web/js/token.js', 'web/js/token.bundle.js'],
+  ['web/js/mobile-nav.js', 'web/js/mobile.bundle.js'],
 ];
 const contexts = [];
 for (const [entry, outfile] of entries) {

@@ -8,6 +8,7 @@ import { loadRegistry, assetFrom, provenance } from './registry.js';
 import { tokenArt, tokenAccent } from './art.js';
 import { units, short } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
+import { mountConnect } from './connect-ui.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -25,6 +26,7 @@ const compact = (v, decimals = 6) => {
 };
 
 try {
+  mountConnect('hud-wallet');
   const registry = await loadRegistry();
   const wanted = new URLSearchParams(location.search).get('id');
   const d = wanted ? assetFrom(registry, wanted) : null;

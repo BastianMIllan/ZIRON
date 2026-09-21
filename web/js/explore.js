@@ -9,6 +9,7 @@ import { tokenArt, tokenAccent } from './art.js';
 import { buildGenesis } from './model-lite.js';
 import { units } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
+import { mountConnect } from './connect-ui.js';
 import { mountLaunchWorld } from './launch-world.js';
 
 const $ = id => document.getElementById(id);
@@ -197,7 +198,21 @@ function render() {
 // ── create ─────────────────────────────────────────────────────────
 
 let returnFocus = null;
+let launchedHere = false;
 function openCreate(open) {
+  if (open && location.hash !== '#launch') {
+    launchedHere = true;
+    location.hash = 'launch';
+  } else if (!open && location.hash === '#launch') {
+    if (launchedHere) history.back();
+    else history.replaceState(history.state, '', location.pathname + location.search);
+    launchedHere = false;
+  }
+  showCreate(open);
+  document.dispatchEvent(new Event('ziron:navigation'));
+}
+
+function showCreate(open) {
   if ($('create-modal').hidden === !open) return;
   if (open) returnFocus = document.activeElement;
   $('create-modal').hidden = !open;
@@ -205,11 +220,15 @@ function openCreate(open) {
   document.querySelector('main').inert = open;
   document.querySelector('.hud').inert = open;
   document.querySelector('.pad-footer').inert = open;
+  const nav = document.getElementById('mobile-nav');
+  if (nav) nav.inert = open;
   if (open) $('launch-mint').focus();
   else returnFocus?.focus();
 }
 
 function wireCreate() {
+  addEventListener('hashchange', () => showCreate(location.hash === '#launch'));
+  showCreate(location.hash === '#launch');
   $('open-create').addEventListener('click', () => openCreate(true));
   $('open-create-2').addEventListener('click', () => openCreate(true));
   $('close-create').addEventListener('click', () => openCreate(false));
@@ -252,6 +271,9 @@ function wireCreate() {
 
 try {
   paintIcons();
+  // Mounted before the registry loads: the control must exist even if the
+  // registry is slow or unreachable.
+  mountConnect('hud-wallet');
   mountLaunchWorld();
   wireCreate();
   state.registry = await loadRegistry();

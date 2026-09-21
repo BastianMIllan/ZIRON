@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080909">
 <title>$ZIRON — asset</title>
 <meta name="description" content="An asset registered on $ZIRON: issuance, claims, rate and the Solana mint it is bound to.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,8 +14,9 @@
 <link rel="stylesheet" href="css/ash.css">
 <link rel="stylesheet" href="css/pad.css">
 <link rel="icon" href="assets/ziron-mark.svg">
+<link rel="stylesheet" href="css/mobile.css">
 </head>
-<body class="pad-body">
+<body class="pad-body" data-page="asset">
 
 <header class="hud" id="hud">
   <a class="hud-mark" href="./"><span class="seal-glyph" aria-hidden="true"></span><span>$ZIRON<em> / PAD</em></span></a>
@@ -27,6 +29,7 @@
   <div class="hud-stats">
     <span class="chip chip-sim" id="chip-mode" title="Built from real chains by the $ZIRON indexer.">READING REGISTRY</span>
     <span class="stat"><em>ZEC</em><b id="stat-zec">--</b></span>
+    <span id="hud-wallet"></span>
   </div>
 </header>
 
@@ -110,5 +113,6 @@
 </main>
 
 <script type="module" src="js/token.bundle.js"></script>
+<script type="module" src="js/mobile.bundle.js"></script>
 </body>
 </html>

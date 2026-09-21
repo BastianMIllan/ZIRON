@@ -7,7 +7,8 @@
   "scripts": {
     "build:visuals": "esbuild web/js/visuals.js --bundle --minify --format=esm --outfile=web/js/visuals.bundle.js",
     "build:app": "esbuild web/js/app.js --bundle --minify --format=esm --outfile=web/js/app.bundle.js",
-    "build": "npm run build:app && npm run build:visuals && npm run build:explore && npm run build:token",
+    "build": "npm run build:app && npm run build:visuals && npm run build:explore && npm run build:token && npm run build:mobile",
+    "build:mobile": "esbuild web/js/mobile-nav.js --bundle --minify --format=esm --outfile=web/js/mobile.bundle.js",
     "dev": "node node/dev.mjs",
     "demo": "node ash/bin/ash.mjs demo",
     "rebuild": "node node/ash-rebuild.mjs",
@@ -21,6 +22,7 @@
     "index:empty": "node node/index-chain.mjs --empty"
   },
   "dependencies": {
+    "@wallet-standard/app": "^1.1.1",
     "lucide": "1.47.0",
     "three": "0.186.0"
   },

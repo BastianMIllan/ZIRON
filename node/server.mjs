@@ -24,6 +24,55 @@ const HOST = process.env.HOST ?? '0.0.0.0';
 // Minutes between rebuilds. 0 disables the loop and serves whatever is on disk.
 const INTERVAL_MIN = Number(process.env.INDEX_INTERVAL_MIN ?? 15);
 
+// The browser cannot talk to a Solana RPC directly: api.mainnet-beta.solana.com
+// answers 403 to any request carrying an Origin header, and a paid endpoint's
+// key has no business in a public bundle. So the page calls us, and we call it.
+// Exactly these methods, and nothing else — an open JSON-RPC proxy is somebody
+// else's free endpoint, billed to us.
+const RPC_ALLOWED = new Set([
+  'getTokenAccountsByOwner',
+  'getAccountInfo',
+  'getLatestBlockhash',
+  'getSignatureStatuses',
+  'getSignaturesForAddress',
+  'getTransaction',
+  'sendTransaction',
+  'simulateTransaction',
+  'getMinimumBalanceForRentExemption',
+]);
+const RPC_MAX_BODY = 16 * 1024;
+const RPC_WINDOW_MS = 60_000;
+const RPC_PER_WINDOW = Number(process.env.RPC_PER_MINUTE ?? 120);
+const rpcHits = new Map();
+
+/** Crude per-IP throttle, enough to stop one page hammering a paid endpoint. */
+function rpcAllowed(ip) {
+  const now = Date.now();
+  const seen = rpcHits.get(ip);
+  if (!seen || now > seen.resetAt) {
+    rpcHits.set(ip, { n: 1, resetAt: now + RPC_WINDOW_MS });
+    if (rpcHits.size > 5000) for (const [k, v] of rpcHits) if (now > v.resetAt) rpcHits.delete(k);
+    return true;
+  }
+  seen.n += 1;
+  return seen.n <= RPC_PER_WINDOW;
+}
+
+/** Read a capped request body, refusing rather than buffering something huge. */
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error('body too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -139,6 +188,46 @@ function reindex() {
   });
 }
 
+/**
+ * Forward one whitelisted JSON-RPC call upstream. Single requests only: a
+ * batch is a way to smuggle a disallowed method past a per-request check.
+ */
+async function rpcProxy(req, send) {
+  const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
+
+  const upstream = process.env.SOLANA_RPC;
+  if (!upstream) return json(503, { error: 'No Solana RPC is configured on this deployment.' });
+
+  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+  if (!rpcAllowed(ip)) return json(429, { error: 'Too many requests.' });
+
+  let body;
+  try {
+    body = JSON.parse(await readBody(req, RPC_MAX_BODY));
+  } catch (e) {
+    return json(400, { error: 'Bad request: ' + e.message });
+  }
+  if (Array.isArray(body)) return json(400, { error: 'Batched calls are not proxied.' });
+  if (!body || typeof body.method !== 'string') return json(400, { error: 'Missing method.' });
+  if (!RPC_ALLOWED.has(body.method)) return json(403, { error: `Method ${body.method} is not proxied.` });
+
+  try {
+    const res = await fetch(upstream, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(process.env.SOLANA_RPC_KEY ? { 'x-api-key': process.env.SOLANA_RPC_KEY } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, method: body.method, params: body.params ?? [] }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const text = await res.text();
+    return send(res.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, text);
+  } catch (e) {
+    return json(502, { error: 'Upstream RPC failed: ' + e.message });
+  }
+}
+
 const server = createServer(async (req, res) => {
   const send = (code, headers, body) => {
     res.writeHead(code, { ...SECURITY, ...headers });
@@ -146,11 +235,18 @@ const server = createServer(async (req, res) => {
   };
 
   try {
+    const url = new URL(req.url, 'http://localhost');
+
+    if (url.pathname === '/rpc') {
+      if (req.method !== 'POST') {
+        return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
+      }
+      return rpcProxy(req, send);
+    }
+
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return send(405, { 'content-type': 'text/plain; charset=utf-8', allow: 'GET, HEAD' }, 'method not allowed');
     }
-
-    const url = new URL(req.url, 'http://localhost');
 
     if (url.pathname === '/healthz') {
       const body = JSON.stringify({
