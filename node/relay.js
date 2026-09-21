@@ -171,9 +171,32 @@ export class ClaimRelay {
       if (mintBytes.length !== 32) throw new RelayError('a Solana mint is 32 bytes');
 
       // Confirm it is a real mint before spending a fee on it.
-      const info = await this.solana.call('getAccountInfo', [String(mint).trim(), { encoding: 'jsonParsed' }]);
-      const parsed = info?.value?.data?.parsed;
-      if (!parsed || parsed.type !== 'mint') throw new RelayError('that address is not a token mint on Solana');
+      //
+      // A mint launched seconds ago is not finalized yet, and the default
+      // commitment would report it missing. Ask at 'confirmed' and retry a few
+      // times, because "I cannot see it yet" and "this is not a mint" are
+      // different answers and only one of them is the caller's fault.
+      let parsed = null;
+      let seen = false;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const info = await this.solana.call('getAccountInfo', [
+          String(mint).trim(), { encoding: 'jsonParsed', commitment: 'confirmed' },
+        ]);
+        const value = info?.value;
+        if (value) {
+          seen = true;
+          parsed = value.data?.parsed ?? null;
+          if (parsed?.type === 'mint') break;
+          // It exists but is not a mint. Retrying will not change that.
+          throw new RelayError('that address exists on Solana but is not a token mint');
+        }
+        if (attempt < 4) await new Promise((r) => setTimeout(r, 2000));
+      }
+      if (!parsed || parsed.type !== 'mint') {
+        throw new RelayError(seen
+          ? 'that address is not a token mint on Solana'
+          : 'that mint is not visible on Solana yet — it was probably created moments ago. Wait about fifteen seconds and try again.');
+      }
       const onChainDecimals = parsed.info?.decimals;
 
       const sym = String(symbol ?? '').trim().toUpperCase();
