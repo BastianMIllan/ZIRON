@@ -554,6 +554,9 @@
 
 .burn-status { margin: 4px 0 0 !important; font: 400 12.5px/1.7 var(--sans); color: var(--mute-2); }
 .burn-status.err { color: #ffb0a6; }
+/* Waiting is not failing. Red here reads as "your burn broke", which is the
+   opposite of what these states mean. */
+.burn-status.wait { color: #8fe3b0; }
 .burn-error {
   padding: 12px; border-left: 2px solid #ff6b5c; background: rgba(255, 107, 92, .07);
   border-radius: 0 var(--radius) var(--radius) 0; color: #ffb0a6;

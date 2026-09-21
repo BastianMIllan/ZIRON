@@ -132,6 +132,8 @@ button:disabled { cursor: wait; opacity: .5; }
 .launch-status { margin: 12px 0 0; font: 400 11.5px/1.6 var(--sans); color: var(--mute); }
 .launch-status.ok { color: #8fe3b0; }
 .launch-status.err { color: #ff8f8f; }
+/* Waiting on a block or on the relay is not an error. */
+.launch-status.wait { color: #8fe3b0; }
 .launch-record {
   margin: 10px 0 0; padding: 10px; background: rgba(0,0,0,.4); border-radius: var(--radius);
   font: 400 10.5px/1.6 var(--mono); color: var(--gold); word-break: break-all; white-space: pre-wrap; max-height: 96px; overflow: auto;

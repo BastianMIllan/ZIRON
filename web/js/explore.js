@@ -16,6 +16,7 @@ import { launchToken, PUMP_DECIMALS } from './launch.js';
 import { state as walletState } from './wallet.js';
 import { mountLaunchWorld } from './launch-world.js';
 import { mountPairPicker } from './pairs.js';
+import { isWaiting } from './burn.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -405,7 +406,13 @@ function wirePump() {
     const status = $('pump-status');
     const out = $('pump-result');
     const submit = $('pump-submit');
-    const say = (cls, text) => { status.className = 'launch-status ' + cls; status.textContent = text; };
+    // A relay that is busy, or funding that is not yet mined, is a wait rather
+    // than a failure; red there tells somebody their launch broke when it did not.
+    const say = (cls, text) => {
+      const kind = cls === 'err' && isWaiting(text) ? 'wait' : cls;
+      status.className = 'launch-status ' + kind;
+      status.textContent = text;
+    };
 
     if (!walletState.account) { say('err', 'Connect a wallet first — the button is in the header.'); return; }
     const image = file.files?.[0];
@@ -505,8 +512,11 @@ function wirePump() {
           a.rel = 'noopener noreferrer';
           reg.replaceChildren(open, a);
         } catch (e) {
-          regStatus.className = 'launch-status err';
-          regStatus.textContent = e.message;
+          const waiting = isWaiting(e.message);
+          regStatus.className = 'launch-status ' + (waiting ? 'wait' : 'err');
+          regStatus.textContent = waiting
+            ? e.message + '. Nothing is lost — press it again in a minute.'
+            : e.message;
           const retry = node('button', 'btn btn-primary', 'Register on Zcash');
           retry.type = 'button';
           retry.addEventListener('click', () => { retry.disabled = true; doRegister(); });
@@ -599,13 +609,16 @@ function wireCreate() {
           actions.replaceChildren(a, regStatus);
         } catch (err2) {
           regBtn.disabled = false;
-          regStatus.className = 'launch-status err';
-          regStatus.textContent = err2.message;
+          const waiting = isWaiting(err2.message);
+          regStatus.className = 'launch-status ' + (waiting ? 'wait' : 'err');
+          regStatus.textContent = waiting
+            ? err2.message + '. Nothing is lost — press it again in a minute.'
+            : err2.message;
         }
       });
     } catch (err) {
       $('launch-record').textContent = '';
-      status.className = 'launch-status err';
+      status.className = 'launch-status ' + (isWaiting(err.message) ? 'wait' : 'err');
       status.textContent = err.message;
     }
   });

@@ -32,6 +32,17 @@ const el = (tag, cls, text) => {
   return n;
 };
 
+/**
+ * Is this the relay telling us to come back shortly?
+ *
+ * Several things the relay says are not failures at all: its funding is in the
+ * mempool, it is mid-publish for somebody else, the node is rate limiting.
+ * Every one of them means "this will work in a minute", and painting them the
+ * same red as a refused claim tells people their burn went wrong when nothing
+ * has gone wrong. A wait is a wait.
+ */
+export const isWaiting = (message) => /\b(waiting|mempool|not mined|try again|in a (moment|minute)|rate limit|too many requests|429|busy|still publishing|publishing (something|another))\b/i.test(String(message ?? ''));
+
 /** A mainnet t1 address, shape only — the checksum is verified separately. */
 const TADDR_RE = /^t1[1-9A-HJ-NP-Za-km-z]{33}$/;
 
@@ -191,8 +202,11 @@ export function mountBurn(host, asset) {
         actions.replaceChildren(zcashLink(out.txid));
       } catch (e) {
         publish.disabled = false;
-        pstatus.className = 'burn-status err';
-        pstatus.textContent = e.message;
+        const waiting = isWaiting(e.message);
+        pstatus.className = 'burn-status ' + (waiting ? 'wait' : 'err');
+        pstatus.textContent = waiting
+          ? e.message + '. Your burn is safe — try again in a minute.'
+          : e.message;
       }
     });
 
@@ -204,6 +218,7 @@ export function mountBurn(host, asset) {
       /* already published; nothing to wait for */
     } else if (entry.confirmed === false) {
       publish.disabled = true;
+      pstatus.className = 'burn-status wait';
       pstatus.textContent = 'Waiting for Solana to finalise the burn…';
       confirm(entry.signature, { commitment: 'finalized', timeoutMs: 180_000 })
         .then(() => {
@@ -224,7 +239,7 @@ export function mountBurn(host, asset) {
           // We could not read the confirmation. The burn is still on Solana,
           // and publishing verifies it there anyway, so do not stand in the way.
           publish.disabled = false;
-          pstatus.className = 'burn-status';
+          pstatus.className = 'burn-status wait';
           pstatus.textContent = 'Could not read the confirmation from here. '
             + 'The burn is on Solana — publishing checks it again.';
         });
