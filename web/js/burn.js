@@ -5,16 +5,21 @@
 // nothing is a toast that scrolls away, and the panel refuses to let anyone
 // burn until they have something to claim it with.
 //
-// R16 shapes this screen. A claim is only accepted when it spends the note the
-// burn memo named, so that note has to be chosen *before* the burn. That is
-// why this asks for a nullifier instead of offering a single button — hiding
-// the requirement would produce burns nobody can ever claim.
+// R16 shapes this screen. A burn names what may claim it, before it is signed,
+// so this asks where the credit should go and puts that in the memo. Nobody
+// else can then take it — the record has to credit exactly that address.
+//
+// v1 credits a transparent Zcash address. That is public, and the page says
+// so: a transparent claim needs no proof, no note witness and no tree anchor,
+// which is the only reason it can exist today. The shielded path is v2.
 
 import { state as walletState, signAndSend, walletSends } from './wallet.js';
 import { tokenAccountsFor, latestBlockhash, simulate, send as sendTx, confirm } from './rpc.js';
 import { compileV0, burnChecked, memo as memoIx, computeUnitLimit, computeUnitPrice, toBase64, SPL_TOKEN } from './tx.js';
 import { burnRef as computeBurnRef } from '../../ash/src/hash.js';
-import { hex, b58, units } from '../../ash/src/util.js';
+import { hex, unhex, b58, units } from '../../ash/src/util.js';
+import { taddrToHash160 } from '../../ash/src/taddr.js';
+import { encode, OP } from '../../ash/src/envelope.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -23,16 +28,8 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-const NF_RE = /^[0-9a-f]{64}$/i;
-/** Accept either a bare nullifier or the whole memo the CLI prints. */
-function readNullifier(input) {
-  const t = String(input ?? '').trim();
-  if (!t) return null;
-  if (NF_RE.test(t)) return t.toLowerCase();
-  const parts = t.split('|');
-  const last = parts[parts.length - 1]?.trim();
-  return NF_RE.test(last ?? '') ? last.toLowerCase() : null;
-}
+/** A mainnet t1 address, shape only — the checksum is verified separately. */
+const TADDR_RE = /^t1[1-9A-HJ-NP-Za-km-z]{33}$/;
 
 /** Burns this browser knows about and has not seen claimed. */
 const PENDING = 'ziron.pending';
@@ -113,7 +110,7 @@ export function mountBurn(host, asset) {
     const box = el('div', 'burn-done');
     box.append(el('h2', '', 'Burned. Now claim it.'));
     box.append(el('p', '', `${units(BigInt(entry.amount), entry.decimals)} ${asset.symbol ? '$' + asset.symbol : ''} destroyed on Solana. `
-      + 'Nobody can take this claim from you — the burn named your note, and only you can spend it. '
+      + 'Nobody can take this claim from you — the burn named your address, and a claim crediting anyone else is refused. '
       + 'But nobody will finish it for you either.'));
 
     const dl = el('dl', 'burn-out');
@@ -131,32 +128,31 @@ export function mountBurn(host, asset) {
     };
     row('signature', entry.signature.slice(0, 24) + '…', 'https://solscan.io/tx/' + entry.signature);
     row('burn_ref', entry.burnRef);
-    row('nullifier', entry.nullifier.slice(0, 32) + '…');
+    row('credited to', entry.address);
     box.append(dl);
 
-    box.append(el('p', '', 'Finish it with the record this produces:'));
-    const cmd = el('pre', 'burn-cmd',
-      `node ash/bin/claim.mjs finish \\\n  --nullifier ${entry.nullifier.slice(0, 16)} \\\n  --burn-ref ${entry.burnRef}`);
+    box.append(el('p', '', 'The claim record that credits you, ready to publish on Zcash:'));
+    const cmd = el('pre', 'burn-cmd', entry.record ?? '(building…)');
     box.append(cmd);
 
-    const copy = el('button', 'btn btn-ghost', 'Copy command');
+    const copy = el('button', 'btn btn-ghost', 'Copy record');
     copy.type = 'button';
     copy.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(cmd.textContent.replace(/\\\n\s*/g, ' '));
+        await navigator.clipboard.writeText(cmd.textContent);
         copy.textContent = 'Copied';
-        setTimeout(() => { copy.textContent = 'Copy command'; }, 1200);
+        setTimeout(() => { copy.textContent = 'Copy record'; }, 1200);
       } catch { /* the text is selectable anyway */ }
     });
     box.append(copy);
 
-    box.append(note('Publishing that record needs a Zcash transaction carrying it alongside your '
-      + 'shielded output. No browser wallet can sign one, so this is the step you run yourself. '
-      + 'Keep this page or the command — it is how you reach your note.'));
+    box.append(note('This record goes in one OP_RETURN on Zcash. It names your address, so whoever '
+      + 'publishes it cannot redirect the credit — they can only publish it or not. '
+      + 'Keep this page until it lands; it is how you reach your claim.'));
     return box;
   }
 
-  /** Ready to burn: an amount, and the nullifier R16 requires. */
+  /** Ready to burn: an amount, and the address R16 will bind the burn to. */
   function ready() {
     const account = holdings[0];
     const decimals = account.decimals;
@@ -169,27 +165,21 @@ export function mountBurn(host, asset) {
     if (asset.symbol) bal.append(el('span', '', ' $' + asset.symbol));
     box.append(bal);
 
-    // ── step 1: name the note this claim will spend ───────────────
-    const step1 = el('div', 'burn-step');
-    step1.append(el('h3', '', '1. Prepare your claim'));
-    step1.append(el('p', '',
-      'A burn can only be claimed by spending the note it names, which is what stops anyone else taking it. '
-      + 'Run this first — it gives you the nullifier to paste below.'));
-    step1.append(el('pre', 'burn-cmd',
-      `node ash/bin/claim.mjs prepare \\\n  --asset ${asset.assetId} \\\n  --spending-key <your key> \\\n  --note-rho <hex> --note-rseed <hex> --note-value <zatoshi> \\\n  --amount <asset units>`));
-    box.append(step1);
-
-    // ── step 2: amount and nullifier ──────────────────────────────
     const form = el('form', 'burn-form');
 
-    const nfLabel = el('label', '', 'Nullifier from that command');
-    const nfInput = el('input');
-    nfInput.id = 'burn-nullifier';
-    nfInput.placeholder = 'paste the memo, or the 64-hex nullifier';
-    nfInput.spellcheck = false;
-    nfInput.autocomplete = 'off';
-    nfLabel.append(nfInput);
-    form.append(nfLabel);
+    const addrLabel = el('label', '', 'Your Zcash address');
+    const addrInput = el('input');
+    addrInput.id = 'burn-zaddr';
+    addrInput.placeholder = 't1…';
+    addrInput.spellcheck = false;
+    addrInput.autocomplete = 'off';
+    addrLabel.append(addrInput);
+    form.append(addrLabel);
+
+    const addrNote = el('p', 'burn-hint',
+      'This goes in the burn memo, so only this address can claim it. Check it twice — '
+      + 'a credit sent to a typo belongs to nobody.');
+    form.append(addrNote);
 
     const amtLabel = el('label', 'burn-amount', 'Amount to burn');
     const amtWrap = el('div', 'burn-amount-row');
@@ -220,8 +210,14 @@ export function mountBurn(host, asset) {
       e.preventDefault();
       if (busy) return;
 
-      const nullifier = readNullifier(nfInput.value);
-      if (!nullifier) { say('err', 'That is not a nullifier. It is 64 hex characters, or the whole memo the command printed.'); return; }
+      const address = String(addrInput.value ?? '').trim();
+      if (!TADDR_RE.test(address)) { say('err', 'That is not a Zcash t1 address.'); return; }
+      try {
+        await taddrToHash160(address);
+      } catch (e) {
+        say('err', e.message);
+        return;
+      }
 
       const raw = String(amtInput.value ?? '').trim().replace(/,/g, '');
       if (!/^\d+(\.\d+)?$/.test(raw)) { say('err', 'Enter an amount.'); return; }
@@ -238,7 +234,7 @@ export function mountBurn(host, asset) {
         const owner = walletState.account.address;
         const { blockhash } = await latestBlockhash();
 
-        const memoText = `ASH1|${asset.assetId}|${nullifier}`;
+        const memoText = `ASH1|${asset.assetId}|${address}`;
         const { tx } = compileV0({
           feePayer: owner,
           recentBlockhash: blockhash,
@@ -281,8 +277,17 @@ export function mountBurn(host, asset) {
         await confirm(signature, { commitment: 'finalized' });
 
         const ref = hex(await computeBurnRef(signature));
+        // The claim record that credits this address. Built here so the card
+        // can show it even if the relay is unreachable.
+        const record = hex(encode({
+          op: OP.CLAIM_T,
+          assetId: unhex(asset.assetId),
+          burnRef: unhex(ref),
+          recipient: await taddrToHash160(address),
+        }));
+
         const entry = {
-          assetId: asset.assetId, signature, burnRef: ref, nullifier,
+          assetId: asset.assetId, signature, burnRef: ref, address, record,
           amount: String(base), decimals, at: new Date().toISOString(),
         };
         rememberBurn(entry);
