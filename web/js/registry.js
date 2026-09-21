@@ -75,7 +75,9 @@ export function assetFrom(registry, assetId) {
 export function provenance(registry) {
   if (!registry.ok) return registry.reason;
   if (!registry.source) {
-    return registry.reason ?? 'No chain has been indexed yet.';
+    // registry.reason names an environment variable, which is the right thing
+    // to tell whoever runs the indexer and the wrong thing to tell a visitor.
+    return 'No chain has been indexed yet, so this registry is empty.';
   }
   const s = registry.scanned;
   const when = registry.generatedAt ? new Date(registry.generatedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'unknown time';

@@ -44,6 +44,12 @@ function commonScale(assets, field) {
 /** Render a cross-asset total, or a dash that explains itself. */
 function setTotal(id, total, scale, what) {
   const el = $(id);
+  // Nothing is nothing in any scale, so a zero total needs no agreed decimals.
+  if (!total) {
+    el.textContent = '0';
+    el.title = '';
+    return;
+  }
   if (scale === null) {
     el.textContent = '—';
     el.title = `These assets do not share a ${what} scale, so their base units do not add up to a single figure. Open an asset to see its own total.`;
@@ -132,10 +138,10 @@ function emptyState() {
     : 'This registry is built from real transactions on Zcash and real burns on Solana. '
       + 'No range has been indexed yet, so there is nothing to list.'));
 
-  const why = node('p', 'privacy-note', state.registry.ok
-    ? (state.registry.reason || 'The indexer found no $ZIRON records in the range it scanned.')
-    : state.registry.reason);
-  copy.append(why);
+  // The registry's `reason` is operator text ("set ZCASH_RPC ..."). It already
+  // appears in the status line above the grid; repeating it here, to a
+  // visitor, explains nothing twice.
+  if (!state.registry.ok) copy.append(node('p', 'privacy-note', state.registry.reason));
 
   const cta = node('div', 'pad-hero-cta');
   const btn = node('button', 'btn btn-primary');
