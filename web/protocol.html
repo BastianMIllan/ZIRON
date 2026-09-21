@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080909">
 <title>$ZIRON - shielded assets on Zcash</title>
-<meta name="description" content="Burn on Solana. Hold a shielded note on Zcash. $ZIRON protocol explorer with public issuance and client-side lineage verification. Simulated chains, no mainnet deployment.">
+<meta name="description" content="Burn on Solana. Hold a shielded note on Zcash. $ZIRON protocol explorer with public issuance and client-side lineage verification. This page runs on simulated chains; the launchpad itself is live on Solana.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -291,9 +291,16 @@
       rather than silently. The browser cannot reach any of this; it is a native binary.
     </p>
     <p>
-      <b>Not yet:</b> broadcasting. No $ZIRON transaction has ever been sent to a real chain, and there is
-      no mainnet deployment. Until one exists, the explorer has nothing to list &mdash; and it lists
-      nothing, rather than filling itself with examples.
+      <b>Live on Solana:</b> the pad launches a real coin on pump.fun. You connect a wallet, it builds
+      the mint here, pump.fun builds the transaction, and your wallet signs and pays for it. That is a
+      real mainnet transaction spending real SOL, and nothing in this page ever holds a key.
+    </p>
+    <p>
+      <b>Not yet, on Zcash:</b> no $ZIRON record has been published to a real Zcash chain, so no asset
+      is registered and the explorer lists nothing. That step needs a transaction carrying an OP_RETURN
+      alongside a shielded output, and no browser-reachable Zcash wallet can sign one &mdash; it needs a
+      companion tool, which is being built. Until then the pad gives you the exact record to publish
+      rather than pretending the round trip is finished.
     </p>
   </div>
 </section>
