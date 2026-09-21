@@ -8,6 +8,41 @@ import { hex } from '../ash/src/util.js';
 import { decode } from '../ash/src/envelope.js';
 import { buildGenesis } from '../web/js/model-lite.js';
 import { protocolText, fieldCopy } from '../web/js/brand.js';
+import { destinations, protocolSections, activeDestination } from '../web/js/mobile-nav.js';
+
+test('mobile navigation covers the real pages, section anchors and launch sheet', async () => {
+  assert.deepEqual(destinations.map(d => d.id), ['explore', 'ledger', 'launch', 'learn', 'lab']);
+  const pages = new Map();
+  for (const page of ['index.html', 'protocol.html', 'token.html', '404.html']) {
+    const html = await readFile(new URL('../web/' + page, import.meta.url), 'utf8');
+    pages.set(page, html);
+    assert.match(html, /css\/mobile.css/);
+    assert.match(html, /js\/mobile.bundle.js/);
+    assert.match(html, /data-page="[a-z-]+"/);
+    assert.match(html, /viewport-fit=cover/);
+  }
+  for (const item of destinations) {
+    const route = new URL(item.href, 'http://localhost/');
+    const html = pages.get(route.pathname === '/' ? 'index.html' : route.pathname.slice(1));
+    assert.ok(html, item.id + ' has a valid page');
+    if (route.hash && route.hash !== '#launch') assert.ok(html.includes('id="' + route.hash.slice(1) + '"'));
+  }
+  assert.match(pages.get('index.html'), /id="create-modal"/);
+  for (const [id] of protocolSections) assert.ok(pages.get('protocol.html').includes('id="' + id + '"'), id);
+});
+
+test('mobile active state follows the page and protocol section without false matches', () => {
+  assert.equal(activeDestination('explore'), 'explore');
+  assert.equal(activeDestination('explore', 'launch'), 'launch');
+  assert.equal(activeDestination('asset'), 'explore');
+  assert.equal(activeDestination('not-found'), null);
+  assert.equal(activeDestination('protocol', 'ledger'), 'ledger');
+  assert.equal(activeDestination('protocol', 'holder'), 'ledger');
+  assert.equal(activeDestination('protocol', 'forgery'), 'lab');
+  for (const id of ['top', 'what', 'different', 'mechanism', 'anatomy', 'rules', 'spec']) {
+    assert.equal(activeDestination('protocol', id), 'learn');
+  }
+});
 
 test('all public pages use $ZIRON branding and the shared favicon', async () => {
   for (const page of ['index.html', 'protocol.html', 'token.html']) {

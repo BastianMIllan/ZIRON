@@ -41,6 +41,13 @@ const RPC_ALLOWED = new Set([
   'getMinimumBalanceForRentExemption',
 ]);
 const RPC_MAX_BODY = 16 * 1024;
+
+// pump.fun launch. Both hops are proxied so the page never needs a
+// connect-src entry, and so a metadata provider's key (if we ever move off
+// pump.fun's own IPFS route) stays server-side.
+const PUMP_IPFS = process.env.PUMP_IPFS_URL ?? 'https://pump.fun/api/ipfs';
+const PUMP_TRADE = process.env.PUMP_TRADE_URL ?? 'https://pumpportal.fun/api/trade-local';
+const IMAGE_MAX_BODY = 6 * 1024 * 1024;
 const RPC_WINDOW_MS = 60_000;
 const RPC_PER_WINDOW = Number(process.env.RPC_PER_MINUTE ?? 120);
 const rpcHits = new Map();
@@ -195,11 +202,15 @@ function reindex() {
 async function rpcProxy(req, send) {
   const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
 
-  const upstream = process.env.SOLANA_RPC;
-  if (!upstream) return json(503, { error: 'No Solana RPC is configured on this deployment.' });
+  // Primary first, then any fallbacks. A paid endpoint that has run out of
+  // credits answers 429 with a JSON-RPC error rather than an HTTP error, so a
+  // status check alone would call that a success and serve it to the page.
+  const upstreams = [process.env.SOLANA_RPC, ...(process.env.SOLANA_RPC_FALLBACK ?? '').split(',')]
+    .map((u) => (u ?? '').trim())
+    .filter(Boolean);
+  if (!upstreams.length) return json(503, { error: 'No Solana RPC is configured on this deployment.' });
 
-  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
-  if (!rpcAllowed(ip)) return json(429, { error: 'Too many requests.' });
+  if (!rpcAllowed(clientIp(req))) return json(429, { error: 'Too many requests.' });
 
   let body;
   try {
@@ -211,20 +222,128 @@ async function rpcProxy(req, send) {
   if (!body || typeof body.method !== 'string') return json(400, { error: 'Missing method.' });
   if (!RPC_ALLOWED.has(body.method)) return json(403, { error: `Method ${body.method} is not proxied.` });
 
+  const payload = JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, method: body.method, params: body.params ?? [] });
+  let lastProblem = 'no upstream was reachable';
+
+  for (let i = 0; i < upstreams.length; i++) {
+    const upstream = upstreams[i];
+    const last = i === upstreams.length - 1;
+    try {
+      const res = await fetch(upstream, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(process.env.SOLANA_RPC_KEY ? { 'x-api-key': process.env.SOLANA_RPC_KEY } : {}),
+        },
+        body: payload,
+        signal: AbortSignal.timeout(20_000),
+      });
+      const text = await res.text();
+
+      // Exhausted credits and rate limits arrive both ways: as an HTTP status,
+      // and as a 200 carrying a JSON-RPC error. Treat both as "try the next
+      // one" rather than handing the page a result it cannot use.
+      let exhausted = res.status === 429 || res.status >= 500;
+      if (!exhausted && text.includes('"error"')) {
+        try {
+          const code = JSON.parse(text)?.error?.code;
+          if (code === 429 || code === -32005) exhausted = true;
+        } catch { /* not JSON we can read; pass it through */ }
+      }
+
+      if (exhausted && !last) {
+        lastProblem = `${hostOf(upstream)} answered ${res.status}`;
+        console.log(`[rpc] ${lastProblem}; falling back`);
+        continue;
+      }
+      return send(res.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, text);
+    } catch (e) {
+      lastProblem = `${hostOf(upstream)}: ${e.message}`;
+      if (last) return json(502, { error: 'Upstream RPC failed: ' + lastProblem });
+      console.log(`[rpc] ${lastProblem}; falling back`);
+    }
+  }
+  return json(502, { error: 'Upstream RPC failed: ' + lastProblem });
+}
+
+/** Behind Render's proxy the socket address is the proxy, not the visitor. */
+const clientIp = (req) =>
+  (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+
+/** A host name for a log line, so a key in the path is never written down. */
+const hostOf = (u) => { try { return new URL(u).host; } catch { return 'rpc'; } };
+
+/**
+ * Forward the launch metadata, image and all, to pump.fun's IPFS route and
+ * hand back the metadataUri. The multipart body is passed through untouched
+ * so its boundary survives; re-encoding it here would only be a chance to
+ * corrupt someone's image.
+ */
+async function ipfsProxy(req, send) {
+  const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
+
+  const ip = clientIp(req);
+  if (!rpcAllowed(ip)) return json(429, { error: 'Too many requests.' });
+
+  const type = req.headers['content-type'] ?? '';
+  if (!type.startsWith('multipart/form-data')) return json(400, { error: 'Expected multipart/form-data.' });
+
+  let body;
   try {
-    const res = await fetch(upstream, {
+    body = await readBody(req, IMAGE_MAX_BODY);
+  } catch {
+    return json(413, { error: 'That image is too large. Keep it under 6 MB.' });
+  }
+
+  try {
+    const res = await fetch(PUMP_IPFS, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(process.env.SOLANA_RPC_KEY ? { 'x-api-key': process.env.SOLANA_RPC_KEY } : {}),
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, method: body.method, params: body.params ?? [] }),
-      signal: AbortSignal.timeout(20_000),
+      headers: { 'content-type': type },
+      body,
+      signal: AbortSignal.timeout(60_000),
     });
     const text = await res.text();
     return send(res.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, text);
   } catch (e) {
-    return json(502, { error: 'Upstream RPC failed: ' + e.message });
+    return json(502, { error: 'The metadata host did not respond: ' + e.message });
+  }
+}
+
+/**
+ * Ask PumpPortal to build the create transaction. It comes back as raw
+ * transaction bytes, unsigned — nobody here holds a key, and the visitor's
+ * wallet is what finally signs and broadcasts it.
+ */
+async function pumpCreateProxy(req, send) {
+  const json = (code, body) => send(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(body));
+
+  const ip = clientIp(req);
+  if (!rpcAllowed(ip)) return json(429, { error: 'Too many requests.' });
+
+  let body;
+  try {
+    body = JSON.parse(await readBody(req, RPC_MAX_BODY));
+  } catch (e) {
+    return json(400, { error: 'Bad request: ' + e.message });
+  }
+  if (body.action !== 'create') return json(400, { error: 'This route only builds create transactions.' });
+  if (typeof body.publicKey !== 'string') return json(400, { error: 'Missing publicKey.' });
+
+  try {
+    const res = await fetch(PUMP_TRADE, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!res.ok) {
+      const detail = await res.text();
+      return json(res.status, { error: `The launch service refused this: ${detail.slice(0, 400)}` });
+    }
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return send(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'content-length': String(bytes.length) }, bytes);
+  } catch (e) {
+    return json(502, { error: 'The launch service did not respond: ' + e.message });
   }
 }
 
@@ -236,6 +355,16 @@ const server = createServer(async (req, res) => {
 
   try {
     const url = new URL(req.url, 'http://localhost');
+
+    if (url.pathname === '/api/ipfs') {
+      if (req.method !== 'POST') return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
+      return ipfsProxy(req, send);
+    }
+
+    if (url.pathname === '/api/pump/create') {
+      if (req.method !== 'POST') return send(405, { 'content-type': 'application/json', allow: 'POST' }, '{"error":"POST only"}');
+      return pumpCreateProxy(req, send);
+    }
 
     if (url.pathname === '/rpc') {
       if (req.method !== 'POST') {

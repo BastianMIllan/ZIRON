@@ -50,6 +50,7 @@ function mount() {
 
   const mobile = matchMedia('(max-width: 760px)');
   let select;
+  let pickingSection = false;
   const sections = page === 'protocol' ? protocolSections
     .map(([id]) => document.getElementById(id)).filter(Boolean) : [];
   if (sections.length) {
@@ -62,7 +63,10 @@ function mount() {
       option.textContent = name;
       select.append(option);
     }
-    select.addEventListener('change', () => { location.hash = select.value; });
+    select.addEventListener('pointerdown', () => { pickingSection = true; });
+    select.addEventListener('blur', () => { pickingSection = false; });
+    select.addEventListener('keydown', event => { if (event.key === 'Escape') pickingSection = false; });
+    select.addEventListener('change', () => { pickingSection = false; location.hash = select.value; });
     document.querySelector('.hud-nav').after(select);
   }
 
@@ -74,7 +78,7 @@ function mount() {
         if (target.getBoundingClientRect().top <= 120) section = target.id;
       }
       // Leave the native picker alone while its menu is open.
-      if (document.activeElement !== select) select.value = section;
+      if (!pickingSection) select.value = section;
     }
     const active = activeDestination(page, section);
     for (const link of links) {

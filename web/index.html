@@ -99,12 +99,60 @@
 
 <!-- ── create ───────────────────────────────────────────────────── -->
 <div class="modal" id="create-modal" hidden>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="create-title">
+  <div class="modal-card launch-card" role="dialog" aria-modal="true" aria-labelledby="create-title">
     <header class="modal-head">
       <h2 id="create-title">Launch a token</h2>
       <button class="icon-button" id="close-create" aria-label="Close" title="Close"><i data-icon="x"></i></button>
     </header>
-    <form class="launch-form" id="launch-form">
+
+    <div class="seg launch-tabs" id="launch-tabs" role="group" aria-label="How to launch">
+      <button type="button" data-mode="new" aria-pressed="true">Create a new coin</button>
+      <button type="button" data-mode="own" aria-pressed="false">I already have a mint</button>
+    </div>
+
+    <!-- ── create on pump.fun ──────────────────────────────────── -->
+    <form class="launch-form" id="pump-form">
+      <div class="launch-art">
+        <label class="launch-drop" for="pump-image">
+          <img id="pump-preview" alt="" hidden>
+          <span id="pump-drop-text">Choose an image</span>
+          <input id="pump-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+        </label>
+        <div class="launch-art-fields">
+          <label>Name<input id="pump-name" maxlength="32" spellcheck="false" autocomplete="off" placeholder="Ziron Cat" required></label>
+          <label>Ticker<input id="pump-symbol" maxlength="8" spellcheck="false" autocomplete="off" placeholder="ZCAT" required></label>
+        </div>
+      </div>
+
+      <label>Description<textarea id="pump-description" rows="2" maxlength="280" placeholder="What is it?"></textarea></label>
+
+      <div class="launch-row">
+        <label>Twitter<input id="pump-twitter" spellcheck="false" autocomplete="off" placeholder="optional"></label>
+        <label>Telegram<input id="pump-telegram" spellcheck="false" autocomplete="off" placeholder="optional"></label>
+        <label>Website<input id="pump-website" spellcheck="false" autocomplete="off" placeholder="optional"></label>
+      </div>
+
+      <label class="launch-buy">First buy, in SOL
+        <input id="pump-buy" type="number" min="0" step="0.01" value="0" inputmode="decimal">
+        <em>Optional. You buy your own coin in the same transaction, before anyone else can.</em>
+      </label>
+
+      <div class="launch-actions">
+        <button class="btn btn-primary" type="submit" id="pump-submit"><i data-icon="arrow-up-right"></i> Launch on pump.fun</button>
+      </div>
+
+      <p class="launch-status" id="pump-status" role="status">Your wallet signs this and pays the rent, about 0.0055 SOL. Nothing here holds a key.</p>
+      <div class="launch-result" id="pump-result" hidden></div>
+
+      <p class="privacy-note">
+        This creates the coin on pump.fun, where it has a market and holders. Registering it on
+        $ZIRON is the second step, and it needs a Zcash transaction — the tab above explains it once
+        your mint exists.
+      </p>
+    </form>
+
+    <!-- ── register a mint that already exists ─────────────────── -->
+    <form class="launch-form" id="launch-form" hidden>
       <label>Solana mint
         <input id="launch-mint" spellcheck="false" autocomplete="off" placeholder="base58 address, or 32 bytes of hex">
       </label>
@@ -119,7 +167,7 @@
       <p class="launch-status" id="launch-status" role="status">The rate is asset units per burned base unit, and it is fixed forever at genesis. This builds a record locally; nothing is broadcast.</p>
       <pre class="launch-record" id="launch-record"></pre>
       <p class="privacy-note">
-        Your <code>asset_id</code> is <code>the tagged hash of its genesis transaction</code>, so it is only known once the
+        Your <code>asset_id</code> is the tagged hash of its genesis transaction, so it is only known once that
         transaction is mined. Registration is permissionless, which means somebody else can register the same
         mint as a separate asset — the earliest one holds the canonical slot, so register before you announce.
       </p>

@@ -29,9 +29,17 @@ services:
       - key: INDEX_INTERVAL_MIN
         value: "15"
       # Reached only by node/server.mjs, never by the browser: the public
-      # mainnet endpoint 403s anything carrying an Origin header. Swap this for
-      # a paid endpoint (Helius, Triton, QuickNode) before real traffic.
+      # mainnet endpoint 403s anything carrying an Origin header.
+      #
+      # sync: false means the value lives in the Render dashboard and NOT in
+      # this file. The provider key sits in the URL path, so committing it here
+      # would publish it to anyone who can read the repository.
       - key: SOLANA_RPC
+        sync: false
+      # Used when the primary answers 429 or 5xx, including a paid endpoint
+      # that has run out of credits. Public, rate-limited, and good enough to
+      # keep the pad readable rather than broken.
+      - key: SOLANA_RPC_FALLBACK
         value: https://solana-rpc.publicnode.com
       # Milliseconds between Solana calls, to stay under a public endpoint's
       # rate limit rather than getting throttled into a partial scan.

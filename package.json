@@ -22,6 +22,7 @@
     "index:empty": "node node/index-chain.mjs --empty"
   },
   "dependencies": {
+    "@noble/curves": "^2.4.0",
     "@wallet-standard/app": "^1.1.1",
     "lucide": "1.47.0",
     "three": "0.186.0"

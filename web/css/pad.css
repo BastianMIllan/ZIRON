@@ -358,3 +358,62 @@
 @media (max-width: 720px) {
   .btn-connect { padding: 6px 9px; font-size: 10px; }
 }
+
+/* ── launch ────────────────────────────────────────────────────── */
+
+.launch-card { width: min(560px, 100%); }
+.launch-tabs { display: flex; gap: 0; margin: 14px 0 18px; width: 100%; }
+.launch-tabs button { flex: 1; }
+.launch-form[hidden] { display: none; }
+
+.launch-art { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: start; }
+.launch-drop {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1;
+  border: 1px dashed var(--line); border-radius: var(--radius);
+  background: rgba(255, 255, 255, .02); cursor: pointer; overflow: hidden;
+  text-align: center; padding: 8px;
+}
+.launch-drop:hover { border-color: var(--gold); }
+.launch-drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.launch-drop span { font: 400 10.5px/1.5 var(--mono); color: var(--mute-2); }
+.launch-art-fields { display: flex; flex-direction: column; gap: 10px; }
+
+.launch-form textarea {
+  width: 100%; resize: vertical; background: rgba(0, 0, 0, .35);
+  border: 1px solid var(--line-2); border-radius: var(--radius);
+  color: var(--text); font: 400 13px/1.6 var(--sans); padding: 9px 11px;
+}
+.launch-form textarea:focus { outline: none; border-color: var(--gold); }
+
+.launch-buy { display: block; }
+.launch-buy em {
+  display: block; margin-top: 5px; font-style: normal;
+  font: 400 11px/1.6 var(--sans); color: var(--mute-2);
+}
+
+.launch-result {
+  margin-top: 16px; padding: 14px; border: 1px solid var(--gold);
+  border-radius: var(--radius); background: rgba(255, 116, 43, .05);
+}
+.launch-result[hidden] { display: none; }
+.launch-result h3 { margin: 0 0 12px; font: 600 15px/1.2 var(--sans); color: var(--gold); }
+.launch-result p { margin: 12px 0 6px; font: 400 12.5px/1.7 var(--sans); color: var(--mute); }
+
+.launch-out { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+.launch-out dt {
+  font: 500 9.5px/1.6 var(--mono); letter-spacing: .14em;
+  text-transform: uppercase; color: var(--mute-2);
+}
+.launch-out dd { margin: 0; min-width: 0; }
+.launch-out code, .launch-out a {
+  font: 400 11.5px/1.6 var(--mono); color: var(--mute);
+  overflow-wrap: anywhere; display: block;
+}
+.launch-out a { color: var(--gold); }
+
+@media (max-width: 560px) {
+  .launch-art { grid-template-columns: minmax(0, 1fr); }
+  .launch-drop { max-width: 140px; }
+  .launch-out { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .launch-out dd { margin-bottom: 8px; }
+}

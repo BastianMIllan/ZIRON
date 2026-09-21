@@ -1,0 +1,157 @@
+// Launching a token on pump.fun, from this page, with the visitor's wallet.
+//
+// The shape of it: we generate the mint keypair here, ask PumpPortal to build
+// the create transaction, sign the mint's own slot, and hand the whole thing
+// to the wallet to sign as fee payer and broadcast. No key of the visitor's
+// ever reaches this page, and no key of ours signs anything — PumpPortal's
+// other API takes custody of a wallet, and we do not use it.
+//
+// Generating the mint locally has a second payoff: the mint address is known
+// before anything is broadcast, so the same screen can show the $ZIRON GENESIS
+// record for a token that does not exist yet.
+
+import { ed25519 } from '@noble/curves/ed25519.js';
+import { b58 } from '../../ash/src/util.js';
+import { signAndSend, state } from './wallet.js';
+
+/** pump.fun mints are six-decimal. Anything else desynchronises the rate. */
+export const PUMP_DECIMALS = 6;
+
+/** Read a compact-u16 at `p`. Returns [value, offsetAfter]. */
+function readCompactU16(b, p) {
+  let v = 0;
+  let shift = 0;
+  for (;;) {
+    const x = b[p++];
+    v |= (x & 0x7f) << shift;
+    if (!(x & 0x80)) break;
+    shift += 7;
+  }
+  return [v, p];
+}
+
+/**
+ * Put the mint's signature in the slot that belongs to it.
+ *
+ * The wire layout is: compact-u16 signature count, that many 64-byte slots,
+ * then the message. A signer's slot index is its index in the message's static
+ * key list, which is why we can find ours without deserialising the rest.
+ */
+export function signAsMint(tx, mintAddress, mintSecret) {
+  let [count, p] = readCompactU16(tx, 0);
+  const sigStart = p;
+  const msgStart = p + 64 * count;
+  const message = tx.subarray(msgStart);
+
+  // Skip the version byte (v0 sets the high bit) and the 3-byte header.
+  let q = msgStart + ((tx[msgStart] & 0x80) ? 1 : 0) + 3;
+  let keyCount;
+  [keyCount, q] = readCompactU16(tx, q);
+
+  let slot = -1;
+  for (let i = 0; i < keyCount; i++, q += 32) {
+    if (b58(tx.subarray(q, q + 32)) === mintAddress) { slot = i; break; }
+  }
+  if (slot < 0) throw new Error('The launch transaction does not mention this mint.');
+  if (slot >= count) throw new Error('The launch transaction does not ask the mint to sign.');
+
+  tx.set(ed25519.sign(message, mintSecret), sigStart + slot * 64);
+  return tx;
+}
+
+/** A fresh mint. The secret never leaves this tab and is discarded after launch. */
+export function newMint() {
+  const secret = ed25519.utils.randomSecretKey();
+  return { secret, address: b58(ed25519.getPublicKey(secret)) };
+}
+
+/**
+ * Upload name, ticker, image and links. Returns pump.fun's metadata URI.
+ * Proxied through our own origin, so the page needs no third-party
+ * connect-src entry and a provider key could be added later without touching
+ * the client.
+ */
+export async function uploadMetadata({ file, name, symbol, description = '', twitter = '', telegram = '', website = '' }) {
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('name', name);
+  fd.append('symbol', symbol);
+  fd.append('description', description);
+  fd.append('twitter', twitter);
+  fd.append('telegram', telegram);
+  fd.append('website', website);
+  fd.append('showName', 'true');
+
+  const res = await fetch('/api/ipfs', { method: 'POST', body: fd });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error ?? `The image could not be uploaded (${res.status}).`);
+  if (!body.metadataUri) throw new Error('The metadata host returned no URI.');
+  return body.metadataUri;
+}
+
+/** Ask for the unsigned create transaction. */
+export async function buildCreate({ payer, mintAddress, name, symbol, metadataUri, devBuySol = 0, slippage = 10, priorityFee = 0.0005 }) {
+  const res = await fetch('/api/pump/create', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      action: 'create',
+      publicKey: payer,
+      tokenMetadata: { name, symbol, uri: metadataUri },
+      mint: mintAddress,
+      denominatedInSol: 'true',
+      amount: devBuySol,
+      slippage,
+      priorityFee,
+      pool: 'pump',
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `The launch service refused this (${res.status}).`);
+  }
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length < 96) throw new Error('The launch service returned something that is not a transaction.');
+  return bytes;
+}
+
+/**
+ * The whole launch, as one call.
+ *
+ * `onStep` is given a stage name before each network or wallet step, because
+ * every one of them can stall and a silent button is how somebody clicks
+ * twice and pays twice.
+ */
+export async function launchToken({ file, name, symbol, description, twitter, telegram, website, devBuySol = 0, onStep = () => {} }) {
+  if (!state.account) throw new Error('Connect a wallet first.');
+  const payer = state.account.address;
+
+  onStep('metadata');
+  const metadataUri = await uploadMetadata({ file, name, symbol, description, twitter, telegram, website });
+
+  const mint = newMint();
+
+  onStep('building');
+  const unsigned = await buildCreate({ payer, mintAddress: mint.address, name, symbol, metadataUri, devBuySol });
+
+  onStep('mint-signature');
+  const partly = signAsMint(unsigned, mint.address, mint.secret);
+
+  onStep('wallet');
+  const result = await signAndSend(partly);
+
+  // signAndSend gives back signature bytes when the wallet broadcast, or a
+  // signed transaction when it only signs. The second case needs our proxy.
+  let signature;
+  if (result instanceof Uint8Array && result.length === 64) {
+    signature = b58(result);
+  } else {
+    onStep('broadcasting');
+    const { send: sendTx } = await import('./rpc.js');
+    const { toBase64 } = await import('./tx.js');
+    signature = await sendTx(toBase64(result));
+  }
+
+  return { signature, mint: mint.address, metadataUri, decimals: PUMP_DECIMALS };
+}

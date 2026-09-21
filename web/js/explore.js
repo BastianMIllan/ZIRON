@@ -10,6 +10,8 @@ import { buildGenesis } from './model-lite.js';
 import { units } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
 import { mountConnect } from './connect-ui.js';
+import { launchToken, PUMP_DECIMALS } from './launch.js';
+import { state as walletState } from './wallet.js';
 import { mountLaunchWorld } from './launch-world.js';
 
 const $ = id => document.getElementById(id);
@@ -226,8 +228,123 @@ function showCreate(open) {
   else returnFocus?.focus();
 }
 
+/** The two ways in: create a coin, or register one that already exists. */
+function wireTabs() {
+  const tabs = $('launch-tabs');
+  if (!tabs) return;
+  tabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mode]');
+    if (!btn) return;
+    const mode = btn.dataset.mode;
+    [...tabs.children].forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    $('pump-form').hidden = mode !== 'new';
+    $('launch-form').hidden = mode !== 'own';
+  });
+}
+
+const STEP_COPY = {
+  metadata: 'Uploading the image and metadata…',
+  building: 'Asking pump.fun to build the transaction…',
+  'mint-signature': 'Signing as the new mint…',
+  wallet: 'Approve it in your wallet.',
+  broadcasting: 'Broadcasting…',
+};
+
+function wirePump() {
+  const form = $('pump-form');
+  if (!form) return;
+
+  const file = $('pump-image');
+  const preview = $('pump-preview');
+  const dropText = $('pump-drop-text');
+  file.addEventListener('change', () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    preview.src = URL.createObjectURL(f);
+    preview.hidden = false;
+    dropText.hidden = true;
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const status = $('pump-status');
+    const out = $('pump-result');
+    const submit = $('pump-submit');
+    const say = (cls, text) => { status.className = 'launch-status ' + cls; status.textContent = text; };
+
+    if (!walletState.account) { say('err', 'Connect a wallet first — the button is in the header.'); return; }
+    const image = file.files?.[0];
+    if (!image) { say('err', 'Choose an image for the coin.'); return; }
+
+    const name = $('pump-name').value.trim();
+    const symbol = $('pump-symbol').value.trim().toUpperCase();
+    if (!name || !symbol) { say('err', 'A name and a ticker are both required.'); return; }
+    // Our GENESIS record caps the symbol at 8 bytes, so refuse here rather
+    // than let someone launch a coin whose ticker cannot be registered.
+    if (symbol.length > 8) { say('err', 'A ticker is at most 8 characters, because that is what a GENESIS record carries.'); return; }
+
+    const devBuySol = Number($('pump-buy').value || 0);
+    if (!Number.isFinite(devBuySol) || devBuySol < 0) { say('err', 'That first-buy amount is not a number.'); return; }
+
+    submit.disabled = true;
+    out.hidden = true;
+    out.replaceChildren();
+
+    try {
+      const res = await launchToken({
+        file, name, symbol,
+        description: $('pump-description').value.trim(),
+        twitter: $('pump-twitter').value.trim(),
+        telegram: $('pump-telegram').value.trim(),
+        website: $('pump-website').value.trim(),
+        devBuySol,
+        onStep: (step) => say('', STEP_COPY[step] ?? step),
+      });
+
+      say('ok', `${symbol} is live on Solana.`);
+
+      // The mint exists now, so the GENESIS record it needs is computable.
+      const spec = buildGenesis({ mint: res.mint, symbol, decimals: PUMP_DECIMALS, rateNum: 1, rateDen: 1 });
+      const hex = [...spec.record].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+      out.hidden = false;
+      out.append(node('h3', '', 'Launched. One step left.'));
+
+      const rows = node('dl', 'launch-out');
+      const row = (k, v, href) => {
+        rows.append(node('dt', '', k));
+        const dd = node('dd');
+        if (href) {
+          const a = node('a', '', v);
+          a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          dd.append(a);
+        } else dd.append(node('code', '', v));
+        rows.append(dd);
+      };
+      row('mint', res.mint);
+      row('transaction', res.signature.slice(0, 20) + '…', 'https://solscan.io/tx/' + res.signature);
+      row('on pump.fun', 'open the coin', 'https://pump.fun/coin/' + res.mint);
+      out.append(rows);
+
+      out.append(node('p', '', `To register it on $ZIRON, publish this ${spec.record.length}-byte GENESIS record in one OP_RETURN on Zcash:`));
+      out.append(node('pre', 'launch-record', hex));
+      out.append(node('p', 'privacy-note',
+        'That step needs a Zcash transaction, which no browser wallet can build yet. '
+        + 'Until the companion tool ships, this record is what you or a node operator publishes. '
+        + 'Your asset_id is the tagged hash of that transaction, so it exists only once it is mined.'));
+    } catch (err) {
+      say('err', /reject|denied|cancel/i.test(err.message) ? 'You declined the transaction in your wallet.' : err.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
 function wireCreate() {
-  addEventListener('hashchange', () => showCreate(location.hash === '#launch'));
+  addEventListener('hashchange', () => {
+    if (location.hash === '#launch') launchedHere = true;
+    showCreate(location.hash === '#launch');
+  });
   showCreate(location.hash === '#launch');
   $('open-create').addEventListener('click', () => openCreate(true));
   $('open-create-2').addEventListener('click', () => openCreate(true));
@@ -276,6 +393,8 @@ try {
   mountConnect('hud-wallet');
   mountLaunchWorld();
   wireCreate();
+  wireTabs();
+  wirePump();
   state.registry = await loadRegistry();
   render();
 

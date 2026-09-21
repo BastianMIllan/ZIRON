@@ -2,6 +2,7 @@
 
 @media (max-width: 760px) {
   html[data-mobile-nav] {
+    scroll-behavior: auto;
     --mobile-nav-height: calc(72px + env(safe-area-inset-bottom, 0px));
     --mobile-top: calc(56px + env(safe-area-inset-top, 0px));
     scroll-padding-top: calc(var(--mobile-top) + 16px);
@@ -51,6 +52,8 @@
   .mobile-nav-launch svg { width: 22px; height: 22px; stroke-width: 2; }
   .mobile-nav-item:focus-visible, .mobile-section-select:focus-visible { outline: 2px solid #b4ddba; outline-offset: -3px; }
   .modal-open .mobile-nav, .mobile-keyboard-open .mobile-nav { visibility: hidden; pointer-events: none; }
+  body:has(> .wallet-modal) { overflow: hidden; }
+  body:has(> .wallet-modal) .mobile-nav { visibility: hidden; pointer-events: none; }
 
   /* Room for thumb targets and the OS home indicator, without covering content. */
   html[data-mobile-nav] .icon-button { min-width: 44px; min-height: 44px; }
@@ -97,7 +100,7 @@
   html[data-mobile-nav] .drawer-tab { min-height: 40px; }
   html[data-mobile-nav] .drawer[data-open='true'] .drawer-body { height: min(52dvh, 420px); }
   html[data-mobile-nav] .term-input { min-width: 0; min-height: 44px; font-size: 16px; }
-  .mobile-keyboard-open .drawer { bottom: 0; }
+  html[data-mobile-nav].mobile-keyboard-open .drawer { bottom: 0; }
 }
 
 @media (max-width: 600px) {
@@ -131,6 +134,7 @@
   html[data-mobile-nav] .hero .tagline { font-size: 20px; }
   html[data-mobile-nav] .launch-copy .btn { font-size: 10px; }
   .mobile-nav-item { font-size: 9px; }
+  html[data-mobile-nav] .pad-body .hud-stats .chip { display: none; }
 }
 
 @media (max-height: 600px) and (orientation: landscape) and (max-width: 760px) {
