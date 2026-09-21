@@ -105,7 +105,12 @@ export class ZcashNode {
     try {
       return { txid: await this.call('sendrawtransaction', [rawHex]), already: false };
     } catch (e) {
-      if (/already in (block chain|mempool)|duplicate|txn-already/i.test(e.message)) {
+      // A node has several ways of saying "I already have this", and a retry
+      // after a timeout will always hit one of them: our signatures are
+      // deterministic, so rebuilding produces the identical transaction and
+      // the identical txid. Treating that as failure reports a successful
+      // broadcast as a broken relay, and leaves our coin pointer stale.
+      if (/already in (block chain|mempool)|already queued|already known|duplicate|txn-already|-27/i.test(e.message)) {
         return { txid: null, already: true, detail: e.message };
       }
       throw e;
