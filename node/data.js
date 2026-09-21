@@ -51,3 +51,35 @@ export async function writeJson(name, value) {
   await rename(temp, target);
   return target;
 }
+
+/**
+ * A lock shared between the server and the indexer child process.
+ *
+ * They are separate processes calling one rate-limited node, so each paces
+ * itself and neither knows about the other. Three calls from the relay
+ * interleaved with three from a scan is six in a window that serves about
+ * three, and the user-facing one is the one that fails.
+ *
+ * The relay holds this while it works. The indexer skips a cycle rather than
+ * compete. A stale lock expires, because a process that dies mid-publish must
+ * not stop indexing forever.
+ */
+const LOCK = 'relay.lock';
+const LOCK_STALE_MS = 3 * 60_000;
+
+export async function holdRelayLock() {
+  await writeJson(LOCK, { at: Date.now(), pid: process.pid }).catch(() => {});
+  return async () => {
+    try {
+      const { unlink } = await import('node:fs/promises');
+      await unlink(dataPath(LOCK));
+    } catch { /* already gone */ }
+  };
+}
+
+/** Is a relay operation in flight right now? */
+export async function relayBusy() {
+  const held = await readJson(LOCK, null);
+  if (!held?.at) return false;
+  return Date.now() - held.at < LOCK_STALE_MS;
+}

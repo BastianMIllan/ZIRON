@@ -10,7 +10,7 @@
 // is how a launchpad starts lying.
 
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
-import { readJson, writeJson, dataDir } from './data.js';
+import { readJson, writeJson, dataDir, relayBusy } from './data.js';
 import { fileURLToPath } from 'node:url';
 
 import { ZcashRpc, scanRange, buildRegistry, recordsInBlock } from '../ash/src/scan.js';
@@ -82,6 +82,15 @@ async function main() {
     console.log(gold('\n  ASH registry — empty\n'));
     console.log('  ' + reason);
     console.log(dim('  Nothing has been registered, so the pad will show an empty state.\n'));
+    return;
+  }
+
+  // Yield to anything a user is waiting on. A scan can happen in a minute; a
+  // registration cannot.
+  if (await relayBusy()) {
+    console.log(gold('\nASH registry — skipped\n'));
+    console.log('  The relay is publishing something. Indexing would spend the');
+    console.log('  node budget it needs, so this pass is skipped.\n');
     return;
   }
 

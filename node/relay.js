@@ -19,6 +19,7 @@ import { hex, unhex, unb58 } from '../ash/src/util.js';
 import { SolanaRpc, getBurn, readBurnMemo } from '../ash/src/solana.js';
 import { TransparentKey, buildClaimTx, verifyTx, branchIdFromHex } from '../ash/src/zsign.js';
 import { ZcashNode } from './zcash.js';
+import { holdRelayLock } from './data.js';
 
 /**
  * Records this relay has published.
@@ -300,6 +301,17 @@ export class ClaimRelay {
 
   /** Wrap a record in a transaction, sign it, broadcast it, advance our coin. */
   async #send(record, seed, meta = {}) {
+    // Hold the lock for the whole publish, so a background scan does not spend
+    // the node's budget in the middle of somebody's registration.
+    const release = await holdRelayLock();
+    try {
+      return await this.#sendLocked(record, seed, meta);
+    } finally {
+      await release();
+    }
+  }
+
+  async #sendLocked(record, seed, meta = {}) {
     const utxo = await this.coin(seed);
     const { tip, chain, branchId } = await this.zcash.chain();
 
