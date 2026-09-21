@@ -23,11 +23,14 @@ const OUT = process.argv.includes('--out')
   : 'footage';
 const HEADED = process.argv.includes('--headed');
 
-// 1:1, because that is where this is going. The pad is a wide layout, so the
-// square is a window onto it rather than the whole thing, and the composition
-// moves that window around.
-const W = 1080;
-const H = 1080;
+// 16:9, and smaller than the finished frame on purpose.
+//
+// The capture is not the picture; it is a screen inside the picture, and a
+// screen needs room around it. Capturing at 1600x900 and delivering 1920x1080
+// leaves that room without ever scaling the screen above 1:1, so the UI stays
+// sharp at rest and only softens when the camera deliberately pushes in.
+const W = 1600;
+const H = 900;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -115,24 +118,97 @@ async function mark(page, name, selector = null) {
   console.log(`  ${at.toFixed(2).padStart(7)}s  ${name}${box ? `  [${box.x},${box.y} ${box.w}x${box.h}]` : ''}`);
 }
 
+// ── the pointer ─────────────────────────────────────────────────────
+//
+// Playwright's own clicks move an invisible mouse, which is why the first cut
+// had buttons activating by themselves. So the pointer is driven explicitly
+// here and every coordinate it is sent to is written down. The composition
+// draws the cursor from that track; nothing is guessed afterwards.
+
+const pointer = { x: W / 2, y: H * 0.62, events: [] };
+
+/** Note where the pointer is, and what it is doing, at this instant. */
+function pointerEvent(type, x, y) {
+  pointer.events.push({
+    t: Number(((Date.now() - started) / 1000).toFixed(3)),
+    type, x: Math.round(x), y: Math.round(y),
+  });
+}
+
+/**
+ * Move the pointer, recording the path.
+ *
+ * Playwright interpolates in equal steps, which is a straight line at constant
+ * speed and reads as mechanical. The waypoints are recorded rather than the
+ * shape being baked in here: the composition re-eases between them, so the
+ * feel of the movement stays an editing decision rather than a capture one.
+ */
+async function moveTo(page, x, y, { steps = 18 } = {}) {
+  const from = { x: pointer.x, y: pointer.y };
+  pointerEvent('move-start', from.x, from.y);
+  await page.mouse.move(x, y, { steps });
+  pointer.x = x;
+  pointer.y = y;
+  pointerEvent('move-end', x, y);
+}
+
+/** Where to aim on an element. Centre, unless it is a wide row of text. */
+async function aim(page, selector) {
+  const box = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return r.width && r.height ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+  }, selector);
+  if (!box) throw new Error(`nothing to aim at: ${selector}`);
+  return { x: box.x + Math.min(box.w / 2, 240), y: box.y + box.h / 2 };
+}
+
+/** Move to an element and press it, the way a hand does. */
+async function pointAndClick(page, selector, { settle = 260 } = {}) {
+  const { x, y } = await aim(page, selector);
+  await moveTo(page, x, y);
+  await sleep(settle);
+  pointerEvent('down', x, y);
+  await page.mouse.down();
+  await sleep(90);
+  await page.mouse.up();
+  pointerEvent('up', x, y);
+  await sleep(160);
+}
+
 /** Type into a field the way a person does. */
 async function type(page, selector, text) {
-  await page.click(selector);
+  await pointAndClick(page, selector);
   await sleep(HOLD.beforeType);
   await page.type(selector, text, { delay: HOLD.keystroke });
   await sleep(HOLD.afterType);
 }
 
-/** Click the first element whose text matches. */
+/** Point at and press the first element whose text matches. */
 async function clickText(page, pattern, { within = 'body' } = {}) {
   const handle = await page.evaluateHandle(({ pattern, within }) => {
     const re = new RegExp(pattern, 'i');
     const root = document.querySelector(within) ?? document.body;
     return [...root.querySelectorAll('button, a')].find((el) => re.test(el.textContent ?? ''));
   }, { pattern, within });
+
   const el = handle.asElement();
   if (!el) throw new Error(`nothing to click matching /${pattern}/`);
-  await el.click();
+
+  const box = await el.boundingBox();
+  if (!box) throw new Error(`/${pattern}/ matched something with no box`);
+
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await moveTo(page, x, y);
+  await sleep(240);
+  pointerEvent('down', x, y);
+  await page.mouse.down();
+  await sleep(90);
+  await page.mouse.up();
+  pointerEvent('up', x, y);
+  await sleep(160);
 }
 
 /**
@@ -206,13 +282,13 @@ async function run() {
   // The pair picker, open and searched, because it is the part of this that
   // nobody else has.
   await sleep(HOLD.read);
-  await page.click('.pair-current');
+  await pointAndClick(page, '.pair-current');
   await sleep(1100);
   await mark(page, 'pairs-open', '.pair-panel');
   await page.type('.pair-search', 'zec', { delay: 90 });
   await sleep(1400);
   await mark(page, 'pairs-searched', '.pair-list');
-  await page.click('.pair-row');
+  await pointAndClick(page, '.pair-row');
   await sleep(1500);
   await mark(page, 'pair-chosen', '.pair-current');
 
@@ -325,7 +401,13 @@ async function run() {
   }
 
   const { writeFile } = await import('node:fs/promises');
-  await writeFile(join(OUT, 'marks.json'), JSON.stringify({ assetId, duration: marks.at(-1).at, marks }, null, 2));
+  await writeFile(join(OUT, 'marks.json'), JSON.stringify({
+    assetId,
+    viewport: { w: W, h: H },
+    duration: marks.at(-1).at,
+    marks,
+    pointer: pointer.events,
+  }, null, 2));
 
   console.log(`\n  ${marks.length} beats over ${marks.at(-1).at.toFixed(1)}s -> ${OUT}/take.webm`);
 }
