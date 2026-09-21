@@ -95,7 +95,11 @@ async function main() {
     if (!out) die(`${txid}:${vout} is not an output of that transaction`);
     const addrs = out.scriptPubKey?.addresses ?? [];
     if (!addrs.includes(key.address)) die(`${txid}:${vout} pays ${addrs.join(',') || 'nobody we know'}, not ${key.address}`);
-    if ((tx.confirmations ?? 0) < 1) die('that output is not confirmed yet');
+    // Zebra omits `confirmations` for a mempool transaction and reports
+    // in_active_chain: false. Spending an unmined coin builds a transaction
+    // that cannot be mined until its parent is, so refuse on either signal.
+    const mined = tx.in_active_chain === true || (tx.confirmations ?? 0) >= 1;
+    if (!mined) die('that output is still in the mempool - wait for it to be mined');
     utxo = {
       txid, vout,
       value: BigInt(out.valueZat ?? Math.round(Number(out.value) * 1e8)),

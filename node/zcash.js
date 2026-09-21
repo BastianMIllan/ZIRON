@@ -110,7 +110,10 @@ export class Wallet {
     if (this.address && !addrs.includes(this.address)) {
       throw new Error(`${txid}:${vout} pays ${addrs.join(',') || 'nobody we know'}, not ${this.address}`);
     }
-    if ((tx.confirmations ?? 0) < 1) throw new Error('that funding output is not confirmed yet');
+    // Zebra omits `confirmations` for a mempool transaction and reports
+    // in_active_chain: false.
+    const mined = tx.in_active_chain === true || (tx.confirmations ?? 0) >= 1;
+    if (!mined) throw new Error('that funding output is still in the mempool');
 
     this.utxo = {
       txid,
