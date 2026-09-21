@@ -4,6 +4,9 @@
 // claims times the genesis rate. Holder balances are absent because they are
 // not observable — nobody, including this page, can compute them.
 
+// Demo mode first, before anything reaches the network. Inert unless asked for.
+import './demo.js';
+
 import { loadRegistry, assetFrom, provenance } from './registry.js';
 import { tokenArt, tokenAccent, paintTokenArt } from './art.js';
 import { units, short } from '../../ash/src/util.js';

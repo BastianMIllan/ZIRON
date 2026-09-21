@@ -149,6 +149,10 @@ const SECURITY = {
 
 /** How long a client may reuse a file without asking. */
 function cacheFor(file) {
+  // Serving a stale bundle while iterating is a special kind of waste: the
+  // change is on disk, the page disagrees, and the time goes on diagnosing a
+  // cache rather than the code. ZIRON_DEV=1 turns that off entirely.
+  if (process.env.ZIRON_DEV === '1') return 'no-store';
   if (file.endsWith('registry.json')) return 'no-store';
   const ext = extname(file);
   if (ext === '.html') return 'no-cache';

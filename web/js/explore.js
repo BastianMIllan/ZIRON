@@ -1,3 +1,7 @@
+// Demo mode, first, so that it is in place before anything reaches the
+// network. It is inert unless explicitly switched on from a local machine.
+import './demo.js';
+
 // $ZIRON pad — the explorer.
 //
 // Reads one file: the registry built by `node node/index-chain.mjs` from real
