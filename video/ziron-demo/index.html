@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en" data-resolution="square">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1080px; overflow: hidden; background: #07080a; }
+
+      #root { width: 100%; height: 100%; position: relative; }
+
+      .clip { position: absolute; inset: 0; overflow: hidden; }
+
+      /* The camera. Transformed; never the clip itself, which the framework
+         owns for visibility. */
+      .cam {
+        position: absolute; inset: 0;
+        will-change: transform;
+        transform-origin: 50% 50%;
+      }
+      .cam > video { position: absolute; inset: 0; width: 1080px; height: 1080px; object-fit: cover; display: block; }
+
+      /* Keeps the eye centred once the camera is in close. */
+      .vignette {
+        position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 52%, rgba(0,0,0,.55) 100%);
+      }
+
+      .card { background: #07080a; display: grid; place-items: center; }
+      .card-in { text-align: center; padding: 0 96px; }
+      .kicker {
+        display: block; margin-bottom: 26px;
+        font: 500 22px/1 ui-monospace, "Cascadia Code", Consolas, monospace;
+        letter-spacing: .34em; text-transform: uppercase; color: #ff742b;
+      }
+      .card h2 {
+        font: 650 76px/1.18 "Segoe UI", Inter, system-ui, sans-serif;
+        letter-spacing: -.025em; color: #f2f3f5;
+      }
+      .card h2 span { display: block; }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="87.776"
+      data-width="1080"
+      data-height="1080"
+      data-fps="60"
+    >
+      <div class="clip card" id="card-open" data-start="0" data-duration="3.6" data-track-index="1">
+        <div class="card-in">
+          <em class="kicker">ZIRON</em>
+          <h2><span>Launch on Solana.</span>
+          <span>Settle on Zcash.</span></h2>
+        </div>
+      </div>
+      <!-- the pad, and a wallet connecting -->
+      <div class="cam" id="shot-open">
+        <video
+          class="clip"
+          id="v-open"
+          src="assets/take.mp4"
+          data-start="3.6"
+          data-duration="5.438"
+          data-media-start="2.626"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <div class="clip card" id="card-form" data-start="9.038" data-duration="2.3" data-track-index="1">
+        <div class="card-in">
+          <em class="kicker">one</em>
+          <h2><span>Create the coin</span></h2>
+        </div>
+      </div>
+      <!-- naming the coin -->
+      <div class="cam" id="shot-form">
+        <video
+          class="clip"
+          id="v-form"
+          src="assets/take.mp4"
+          data-start="11.338"
+          data-duration="14.711"
+          data-media-start="8.064"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <!-- 169 assets, and ZEC among them -->
+      <div class="cam" id="shot-pairs">
+        <video
+          class="clip"
+          id="v-pairs"
+          src="assets/take.mp4"
+          data-start="26.049"
+          data-duration="4.559"
+          data-media-start="22.775"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <div class="clip card" id="card-submit" data-start="30.608" data-duration="2.3" data-track-index="1">
+        <div class="card-in">
+          <em class="kicker">two</em>
+          <h2><span>Priced in ZEC</span></h2>
+        </div>
+      </div>
+      <!-- approve, broadcast, live -->
+      <div class="cam" id="shot-submit">
+        <video
+          class="clip"
+          id="v-submit"
+          src="assets/take.mp4"
+          data-start="32.908"
+          data-duration="7.077"
+          data-media-start="27.334"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <!-- the mint, and the Zcash record beside it -->
+      <div class="cam" id="shot-record">
+        <video
+          class="clip"
+          id="v-record"
+          src="assets/take.mp4"
+          data-start="39.985"
+          data-duration="6.965"
+          data-media-start="34.411"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <div class="clip card" id="card-coin" data-start="46.95" data-duration="2.4" data-track-index="1">
+        <div class="card-in">
+          <em class="kicker">three</em>
+          <h2><span>The record is on Zcash</span></h2>
+        </div>
+      </div>
+      <!-- the coin has a page -->
+      <div class="cam" id="shot-coin">
+        <video
+          class="clip"
+          id="v-coin"
+          src="assets/take.mp4"
+          data-start="49.35"
+          data-duration="5.624"
+          data-media-start="41.376"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <!-- naming the Zcash address that may claim it -->
+      <div class="cam" id="shot-burn">
+        <video
+          class="clip"
+          id="v-burn"
+          src="assets/take.mp4"
+          data-start="54.974"
+          data-duration="11.129"
+          data-media-start="47"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <!-- burned, and the claim record it produced -->
+      <div class="cam" id="shot-burned">
+        <video
+          class="clip"
+          id="v-burned"
+          src="assets/take.mp4"
+          data-start="66.103"
+          data-duration="5.704"
+          data-media-start="58.129"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <div class="clip card" id="card-claim" data-start="71.807" data-duration="2.4" data-track-index="1">
+        <div class="card-in">
+          <em class="kicker">four</em>
+          <h2><span>Claim it, shielded</span></h2>
+        </div>
+      </div>
+      <!-- published to Zcash -->
+      <div class="cam" id="shot-claim">
+        <video
+          class="clip"
+          id="v-claim"
+          src="assets/take.mp4"
+          data-start="74.207"
+          data-duration="8.969"
+          data-media-start="63.833"
+          data-track-index="0"
+          muted
+          playsinline
+        ></video>
+      </div>
+      <div class="clip card" id="card-end" data-start="83.176" data-duration="4.6" data-track-index="1">
+        <div class="card-in">
+          
+          <h2><span>Public issuance.</span>
+          <span>Private ownership.</span></h2>
+        </div>
+      </div>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+  tl.fromTo("#card-open .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0.15);
+  tl.fromTo("#card-open h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 0.3);
+  tl.to("#card-open .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 3.15);
+  tl.fromTo("#shot-open", { scale: 1.06, x: 0, y: 0 }, { scale: 1, x: 0, y: 0, duration: 5.438, ease: "sine.inOut" }, 3.6);
+  tl.fromTo("#card-form .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 9.188);
+  tl.fromTo("#card-form h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 9.338000000000001);
+  tl.to("#card-form .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 10.888);
+  tl.fromTo("#shot-form", { scale: 1.32, x: 0, y: -65.3 }, { scale: 1.75, x: 0, y: 136.5, duration: 14.711, ease: "sine.inOut" }, 11.338);
+  tl.fromTo("#shot-pairs", { scale: 1.5, x: 0, y: -270 }, { scale: 1.9, x: 0, y: -376.2, duration: 4.559, ease: "sine.inOut" }, 26.049);
+  tl.fromTo("#card-submit .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 30.758);
+  tl.fromTo("#card-submit h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 30.908);
+  tl.to("#card-submit .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 32.458);
+  tl.fromTo("#shot-submit", { scale: 1.6, x: 0, y: -324 }, { scale: 2, x: 0, y: -540, duration: 7.077, ease: "sine.inOut" }, 32.908);
+  tl.fromTo("#shot-record", { scale: 1.12, x: 0, y: -60 }, { scale: 1.85, x: 0, y: -310.8, duration: 6.965, ease: "sine.inOut" }, 39.985);
+  tl.fromTo("#card-coin .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 47.1);
+  tl.fromTo("#card-coin h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 47.25);
+  tl.to("#card-coin .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 48.9);
+  tl.fromTo("#shot-coin", { scale: 1.25, x: 0, y: 135 }, { scale: 1.05, x: 0, y: 0, duration: 5.624, ease: "sine.inOut" }, 49.35);
+  tl.fromTo("#shot-burn", { scale: 1.2, x: 0, y: -52.2 }, { scale: 1.7, x: 0, y: -319.6, duration: 11.129, ease: "sine.inOut" }, 54.974);
+  tl.fromTo("#shot-burned", { scale: 1.9, x: -17.1, y: 260.3 }, { scale: 1.5, x: -13.5, y: -121.5, duration: 5.704, ease: "sine.inOut" }, 66.103);
+  tl.fromTo("#card-claim .kicker", { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, 71.95700000000001);
+  tl.fromTo("#card-claim h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 72.107);
+  tl.to("#card-claim .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 73.757);
+  tl.fromTo("#shot-claim", { scale: 1.6, x: -14.4, y: -208 }, { scale: 1.45, x: -13, y: -243, duration: 8.969, ease: "sine.inOut" }, 74.207);
+  tl.fromTo("#card-end h2 span", { autoAlpha: 0, y: 34 }, { autoAlpha: 1, y: 0, duration: 0.62, stagger: 0.1, ease: "power3.out" }, 83.476);
+  tl.to("#card-end .card-in", { autoAlpha: 0, y: -18, duration: 0.42, ease: "power2.in" }, 87.326);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

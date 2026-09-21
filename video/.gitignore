@@ -1,0 +1,22 @@
+# The video project keeps its sources in git and its output out of it.
+#
+# capture.mjs and build-composition.mjs are the deliverable: run them and the
+# footage and the cut come back. The footage itself is tens of megabytes of
+# regenerable binary and has no business in the history.
+
+node_modules/
+
+# Raw captures and the transcode taken from them.
+*/footage/
+*/assets/*.mp4
+*/assets/*.webm
+
+# Renders.
+*/out/
+*/renders/
+*.mp4
+*.webm
+
+# Local preview and cache state.
+*/.hyperframes/
+*/dist/
