@@ -10,6 +10,7 @@ import { units, short } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
 import { mountConnect } from './connect-ui.js';
 import { mountBurn } from './burn.js';
+import { mountPending } from './pending.js';
 import { onChange as onWalletChange } from './wallet.js';
 
 const $ = id => document.getElementById(id);
@@ -30,6 +31,7 @@ const compact = (v, decimals = 6) => {
 try {
   mountConnect('hud-wallet');
   const registry = await loadRegistry();
+  mountPending(registry);
   const wanted = new URLSearchParams(location.search).get('id');
   const d = wanted ? assetFrom(registry, wanted) : null;
 

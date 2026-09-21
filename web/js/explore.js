@@ -10,6 +10,7 @@ import { buildGenesis } from './model-lite.js';
 import { units } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
 import { mountConnect } from './connect-ui.js';
+import { mountPending } from './pending.js';
 import { launchToken, PUMP_DECIMALS } from './launch.js';
 import { state as walletState } from './wallet.js';
 import { mountLaunchWorld } from './launch-world.js';
@@ -405,6 +406,7 @@ try {
   wirePump();
   state.registry = await loadRegistry();
   render();
+  mountPending(state.registry);
 
   $('pad-search').addEventListener('input', e => { state.query = e.target.value; render(); });
   $('pad-sort').addEventListener('click', e => {
