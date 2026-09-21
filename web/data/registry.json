@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-21T01:06:48.296Z",
+  "generatedAt": "2026-09-21T01:23:50.280Z",
   "network": null,
   "source": null,
   "tip": null,
@@ -14,5 +14,5 @@
     "issued": "0"
   },
   "empty": true,
-  "reason": "No Zcash node configured. Set ZCASH_RPC, or pass --zcash <rpc url>, to index a real chain."
+  "reason": "Written empty on request."
 }

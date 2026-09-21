@@ -9,6 +9,8 @@ import { tokenArt, tokenAccent } from './art.js';
 import { units, short } from '../../ash/src/util.js';
 import { paintIcons } from './icons.js';
 import { mountConnect } from './connect-ui.js';
+import { mountBurn } from './burn.js';
+import { onChange as onWalletChange } from './wallet.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -161,6 +163,11 @@ try {
 
     const prov = node('p', 'privacy-note tk-note', provenance(registry));
     $('token-view').append(prov);
+    // The burn panel re-reads the wallet's balance whenever the connection
+    // changes, so connecting after landing here does not need a reload.
+    const burn = mountBurn(document.getElementById('burn-mount'), d);
+    onWalletChange(() => burn?.refresh());
+
     paintIcons();
   }
 } catch (e) {
