@@ -79,6 +79,10 @@ npm test           # protocol, server and frontend tests
 
 The server works without configuration. To index and relay against live chains, set `SOLANA_RPC`, `ZCASH_RPC` and `ZCASH_RELAY_UTXO` in the environment.
 
+## License
+
+MIT. See [LICENSE](LICENSE).
+
 ---
 
 <sub>Built by <a href="https://github.com/BastianMIllan">Bastian Milan</a> · <a href="https://x.com/Kvothe_Web3">@Kvothe_Web3</a></sub>
